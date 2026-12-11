@@ -42,7 +42,8 @@ export function useGroupState(owner = false) {
 }
 export function useManagedGroups(owner = false) { return useGroupState(owner).groups; }
 export function getManagedGroups() { return snapshot; }
-export function forwardingGroups(list: ManagedGroup[]) { return list.filter(g => g.active && g.accessEnabled !== false && g.forwarding && g.canSend === true && g.connection === "verified").sort((a, b) => a.priority - b.priority); }
+// Channels are never forwarding destinations; they may still be sources.
+export function forwardingGroups(list: ManagedGroup[]) { return list.filter(g => g.type !== "Channel" && g.active && g.accessEnabled !== false && g.forwarding && g.canSend === true && g.connection === "verified").sort((a, b) => a.priority - b.priority); }
 export function sourceGroups(list: ManagedGroup[]) { return list.filter(g => g.active && g.accessEnabled !== false && g.source && g.canRead === true && g.connection === "verified").sort((a, b) => a.priority - b.priority); }
 export async function saveManagedGroup(input: ManagedGroup, originalId?: string, owner = true) {
   if (originalId) return apiFetch(`${base(owner)}/${originalId}`, { method: "PATCH", body: JSON.stringify(owner ? {

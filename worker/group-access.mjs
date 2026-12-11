@@ -18,6 +18,8 @@ export async function permittedChat(db, tg, userId, chatId, source = false) {
   for (const r of [member, userMember, chat]) {
     if (!r.ok && r.error_code === 429) { const e = new Error("Telegram FloodWait during permission check"); e.retryAfter = r.parameters?.retry_after ?? 30; throw e; }
   }
+  // Channels are never forwarding destinations (they may still be sources).
+  if (!source && chat.ok && chat.result.type === "channel") return null;
   const joined = member.ok && ["creator", "administrator", "member", "restricted"].includes(member.result.status) && (member.result.status !== "restricted" || member.result.is_member === true);
   const authorized = userMember.ok && ["creator", "administrator"].includes(userMember.result.status);
   const admin = member.ok && ["creator", "administrator"].includes(member.result.status);

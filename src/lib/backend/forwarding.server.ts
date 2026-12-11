@@ -27,7 +27,7 @@ async function resources(db: Db, userId: number, task: Pick<ForwardCreate, 'acco
  const base = { user_id: userId, is_active: true, access_enabled: true, user_removed: { $ne: true }, connection_status: 'verified' };
  const noSource = !task.sourceId;
  const legacySource = noSource ? null : await db.collection('groups').findOne({ _id: oid(task.sourceId), ...base, 'permissions.source': true, 'bot_permissions.can_read': true });
- const legacyTargets = await db.collection('groups').find({ _id: { $in: task.targetIds.map(oid) }, ...base, 'permissions.forwarding': true, 'permissions.target': true, 'bot_permissions.can_send': true }).toArray();
+ const legacyTargets = await db.collection('groups').find({ _id: { $in: task.targetIds.map(oid) }, ...base, group_type: { $ne: 'channel' }, 'permissions.forwarding': true, 'permissions.target': true, 'bot_permissions.can_send': true }).toArray();
  const dialogBase = { account_id: task.accountId, user_id: userId, access_status: 'accessible' };
  // Discovered dialogs belong to accounts the user connected; targets also need the account's verified send right.
  const ownAccount = account['user_id'] === userId;

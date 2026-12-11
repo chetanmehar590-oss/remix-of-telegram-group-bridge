@@ -32,3 +32,10 @@ test('Owner group restrictions override visible discovered dialogs', async () =>
   rows.groups[0].access_enabled=true;assert.ok(await permittedAccountDialog(db,123,'-100111',accountId));
   rows.telegram_account_dialogs[0].access_status='no_longer_visible';assert.equal(await permittedAccountDialog(db,123,'-100111',accountId),null);
 });
+test("a Bot-verified channel is never a forwarding destination and keeps its status", async () => {
+  const updates = [];
+  const db = { collection: n => ({ findOne: async () => n === "users" ? { account_status: "active" } : { _id: 1 }, updateOne: async (...a) => { updates.push(a); } }) };
+  const tg = async (method) => method === "getMe" ? { ok: true, result: { id: 9 } } : method === "getChat" ? { ok: true, result: { type: "channel" } } : { ok: true, result: { status: "administrator", can_post_messages: true } };
+  assert.equal(await permittedChat(db, tg, 123, "-100"), null);
+  assert.equal(updates.length, 0);
+});
