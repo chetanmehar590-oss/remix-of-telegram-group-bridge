@@ -77,8 +77,28 @@ test('Telegram errors mark the job failed with a safe message and release the ac
   const runner = accountJobRunner(db, 'w1', { open: async () => client });
   await runner.tick();
   await until(() => job().status === 'failed');
-  assert.equal(job().error, 'Telegram account operation failed; retry or reconnect');
+  assert.equal(job().error, 'Telegram login failed while waiting for the QR scan; retry or reconnect');
   assert.equal(account().lease_owner, undefined);
+  await runner.close();
+});
+
+test('phone login: an incorrect code shows the exact reason and asks again on the same login', async () => {
+  const { encryptSession } = await import('./session-crypto.mjs');
+  const key = process.env.ACCOUNT_SESSION_KEY;
+  job().method = 'phone'; job().encrypted_phone = await encryptSession('+919876543210', key, `phone:${jobId}`);
+  const codes = [];
+  const client = { session: { save: () => 'session-string' }, disconnect: async () => {}, invoke: async () => {},
+    signInUser: async (_c, h) => { for (;;) { const c = await h.phoneCode(); codes.push(c); if (c === '24680') return { id: 778n, username: 'p', bot: false }; const e = Object.assign(new Error('PHONE_CODE_INVALID'), { errorMessage: 'PHONE_CODE_INVALID' }); if (await h.onError(e)) throw new Error('AUTH_USER_CANCEL'); } } };
+  const runner = accountJobRunner(db, 'w1', { open: async () => client });
+  await runner.tick();
+  await until(() => job().status === 'code_required');
+  job().encrypted_challenge = await encryptSession('11111', key, `code:${jobId}`);
+  await until(() => job().error === 'Incorrect Telegram login code; enter it again');
+  assert.equal(job().status, 'code_required');
+  job().encrypted_challenge = await encryptSession('24680', key, `code:${jobId}`);
+  await until(() => job().status === 'completed');
+  assert.deepEqual(codes, ['11111', '24680']);
+  assert.equal(account().telegram_user_id, 778);
   await runner.close();
 });
 

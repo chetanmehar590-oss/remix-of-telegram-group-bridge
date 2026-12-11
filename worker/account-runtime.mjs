@@ -39,6 +39,7 @@ const KNOWN = [
   [/^RPC timed out after \d+ms$|^Request was unsuccessful \d+ time\(s\)$/, 'Telegram did not respond in time; try again'],
   [/^Account already connected$|^Reconnect must use the original Telegram account$|^Telegram identity already connected to another account record$/, null],
 ];
+export const RETRYABLE = /^(PHONE_CODE_INVALID|PHONE_CODE_EMPTY|PASSWORD_HASH_INVALID|Code is empty|Password is empty)$/;
 export const safeError = e => {
   if (authFailure(e)) return 'Telegram session is expired or revoked';
   if (e?.seconds) return `Telegram FloodWait: ${e.seconds} seconds`;
@@ -129,19 +130,29 @@ async function runJob(db, job, workerId, controller = new AbortController(), dep
         await jobs.updateOne({ _id: job._id }, { $set: { status }, $unset: { qr_url: '', encrypted_challenge: '' } });
         while (!controller.signal.aborted) {
           const challenge = await jobs.findOneAndUpdate({ _id: job._id, status, encrypted_challenge: { $exists: true } }, { $unset: { encrypted_challenge: '' } }, { returnDocument: 'before' });
-          if (challenge) return decryptSession(challenge.encrypted_challenge, key, `${purpose}:${job._id}`);
+          if (challenge) { await jobs.updateOne({ _id: job._id }, { $unset: { error: '' } }); return decryptSession(challenge.encrypted_challenge, key, `${purpose}:${job._id}`); }
           await sleep(250);
         }
         throw new Error('AUTH_USER_CANCEL');
       };
       const password = async () => { step = 'password'; const v = await awaitChallenge('password_required', 'challenge'); return v; };
+      // A mistyped code or 2FA password keeps the same Telegram login (and phone_code_hash) alive: show the exact
+      // reason and ask again instead of failing the account; every other error aborts with its real cause.
+      const retryOrAbort = async e => {
+        if (!controller.signal.aborted && RETRYABLE.test(code(e))) {
+          console.error(`[accounts] job ${job._id} retryable at ${step}: ${code(e).slice(0, 80)}`);
+          await jobs.updateOne({ _id: job._id }, { $set: { error: `${safeError(e)}; enter it again` } });
+          return false;
+        }
+        authError = e; return true;
+      };
       step = job.method === 'phone' ? 'send_code' : 'qr';
       const me = job.method === 'phone' && job.encrypted_phone
         ? await client.signInUser({ apiId, apiHash }, {
           phoneNumber: await decryptSession(job.encrypted_phone, key, `phone:${job._id}`),
-          phoneCode: async () => { const v = await awaitChallenge('code_required', 'code'); step = 'sign_in'; return v; },
+          phoneCode: async (_app, info) => { if (info?.type) await jobs.updateOne({ _id: job._id }, { $set: { code_delivery: String(info.type) } }); const v = await awaitChallenge('code_required', 'code'); step = 'sign_in'; return v; },
           password,
-          onError: async e => { authError = e; return true; },
+          onError: retryOrAbort,
         })
         : await client.signInUserWithQrCode({ apiId, apiHash }, {
         abortSignal: controller.signal,
@@ -149,7 +160,7 @@ async function runJob(db, job, workerId, controller = new AbortController(), dep
           await jobs.updateOne({ _id: job._id, status: { $in: ['running', 'qr'] } }, { $set: { status: 'qr', qr_url: `tg://login?token=${token.toString('base64url')}`, qr_expires_at: new Date(expires * 1000) } });
         },
         password,
-        onError: async e => { authError = e; return true; },
+        onError: retryOrAbort,
       });
       newlyAuthorized = true; step = 'save';
       if (!me || me.bot || !Number.isSafeInteger(Number(me.id))) throw new Error('Invalid Telegram user identity');
