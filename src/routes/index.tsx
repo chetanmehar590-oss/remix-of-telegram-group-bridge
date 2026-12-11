@@ -208,7 +208,8 @@ function Index() {
           {!groups.length && <p className="p-3 text-sm text-muted-foreground">No groups available for forwarding</p>}
         </section>
 
-        <Button disabled={!forwardApi.settings.enabled || limits.daily === 0 || groups.length === 0 || !draft.accountId || !draft.sourceId || !groups.some(g => selected.has(g.id))} onClick={start} className="btn-glow flex h-auto min-h-20 w-full items-center justify-center gap-3 rounded-full py-4">
+        {(() => { const why = !forwardApi.settings.enabled ? 'Forwarding is turned off right now' : limits.daily === 0 ? 'Your plan has no daily forwards left' : !draft.accountId ? 'Select an Authorized Account first' : !draft.sourceId ? 'Select a Source Group first (required to start)' : groups.length === 0 ? 'No groups available for forwarding' : !groups.some(g => selected.has(g.id)) ? 'Select at least one group' : type === 'Text' && !msg.trim() ? 'Write a message first' : ''; return why ? <p role="status" className="text-center text-sm text-destructive">{why}</p> : null; })()}
+        <Button disabled={!forwardApi.settings.enabled || limits.daily === 0 || groups.length === 0 || !draft.accountId || !draft.sourceId || !groups.some(g => selected.has(g.id)) || (type === 'Text' && !msg.trim())} onClick={start} className="btn-glow flex h-auto min-h-20 w-full items-center justify-center gap-3 rounded-full py-4">
           <Rocket className="size-8" />
           <span className="min-w-0 break-words text-left"><span className="block text-xl font-bold">{contentAt(content, "Forward Button")?.text ?? "Start Mass Forward"}</span><span className="text-sm opacity-80">(Authorized Forwarding)</span></span>
         </Button>
