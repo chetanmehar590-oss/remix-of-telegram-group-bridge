@@ -31,3 +31,10 @@ Steps 1–17 remain intact. No Step 19 work.
 - [x] Test identity validation, isolation, pagination, selection and forwarding; 106 app / 66 worker tests and three signed-out browser sizes; report in TELEGRAM-DISCOVERY-REPORT.md.
 - [ ] Verify real multi-user Telegram scanning, saved selections and forwarding: blocked by unavailable MongoDB/MTProto credentials and authorized Koyeb access.
 - [x] Fix "Invalid input" on Start: 538 groups exceeded the 500-per-task cap; Mini App now shows selected/max, caps Select All and explains field errors.
+
+## Integrated accounts → scan → selection → forwarding fix
+- [x] List every connected account with status, masked phone, Use for Forwarding and the blocking reason; multi-account choice.
+- [x] Scan all accounts; unified de-duplicated group list with sending account, search, account filter, Select/Deselect All, 1,000 cap.
+- [x] Record Telegram send permission per account at scan time; exclude channels/denied, show unverified as unselectable; enforce on server and Worker.
+- [x] Start creates one Worker task per sending account; exact Telegram error per failed group; live per-group results.
+- [ ] Live test with real accounts, groups, MongoDB and Koyeb Worker: blocked (no access from here).
