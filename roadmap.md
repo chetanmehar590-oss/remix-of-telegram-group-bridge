@@ -30,3 +30,4 @@ Steps 1–17 remain intact. No Step 19 work.
 - [x] Integrate account-linked discovered destinations with saved forwarding tasks and worker permission checks.
 - [x] Test identity validation, isolation, pagination, selection and forwarding; 106 app / 66 worker tests and three signed-out browser sizes; report in TELEGRAM-DISCOVERY-REPORT.md.
 - [ ] Verify real multi-user Telegram scanning, saved selections and forwarding: blocked by unavailable MongoDB/MTProto credentials and authorized Koyeb access.
+- [x] Fix "Invalid input" on Start: 538 groups exceeded the 500-per-task cap; Mini App now shows selected/max, caps Select All and explains field errors.

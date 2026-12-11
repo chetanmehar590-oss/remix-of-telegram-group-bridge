@@ -84,7 +84,10 @@ function Index() {
     } catch (e) { setNotice(e instanceof Error ? e.message : 'Account operation failed'); }
     finally { setDiscoveryBusy(false); }
   };
-  const allOn = groups.length > 0 && groups.every(g => selected.has(g.id));
+  const selectedCount = groups.filter(g => selected.has(g.id)).length;
+  const maxGroups = Math.max(0, Math.min(500, forwardApi.settings.groupLimit, me.data ? limits.groups : 500));
+  const tooMany = selectedCount > maxGroups;
+  const allOn = groups.length > 0 && selectedCount >= Math.min(groups.length, maxGroups) && selectedCount > 0;
 
   const sent = forwardApi.query.data?.stats['sent'] ?? 0, failed = forwardApi.query.data?.stats['failed'] ?? 0;
   const STATS = [
@@ -199,8 +202,8 @@ function Index() {
         <section className="glass overflow-hidden rounded-2xl">
           <Link to="/groups" className="flex items-center justify-between border-b border-border p-3 font-semibold">Select Groups ({groups.length}) <span className="text-xs text-primary">Manage →</span></Link>
           <div className="flex items-center gap-3 border-b border-border p-3 text-sm">
-            <Box on={allOn} onClick={() => setSelected(allOn ? new Set() : new Set(groups.map(g => g.id)))} />
-            <span className="flex-1">Select All Groups ({groups.length})</span>
+            <Box on={allOn} onClick={() => setSelected(allOn ? new Set() : new Set(groups.slice(0, maxGroups).map(g => g.id)))} />
+            <span className="min-w-0 flex-1">Select All Groups ({groups.length})<span className={`block text-xs ${tooMany ? "text-destructive" : "text-muted-foreground"}`}>{selectedCount} selected · max {maxGroups} per task</span></span>
             <Check className="size-4 text-success" /> Active Only
             <Button disabled title="Only authorized active groups may receive forwarding" aria-label="Active only" className={`relative h-6 w-11 p-0 rounded-full transition ${activeOnly ? "bg-success" : "bg-muted"}`}>
               <span className={`absolute top-0.5 size-5 rounded-full bg-primary-foreground transition ${activeOnly ? "left-5" : "left-0.5"}`} />
@@ -222,9 +225,9 @@ function Index() {
           {!groups.length && <p className="p-3 text-sm text-muted-foreground">No groups available for forwarding</p>}
         </section>
 
-        {(() => { const why = !forwardApi.settings.enabled ? 'Forwarding is turned off right now' : limits.daily === 0 ? 'Your plan has no daily forwards left' : !draft.accountId ? 'Select an Authorized Account first' : type !== 'Text' && !draft.sourceId ? 'Select a Source Group first (needed for Photo/Video/File/Poll)' : groups.length === 0 ? 'No groups available for forwarding' : !groups.some(g => selected.has(g.id)) ? 'Select at least one group' : type === 'Text' && !msg.trim() ? 'Write a message first' : ''; return why ? <p role="status" className="text-center text-sm text-destructive">{why}</p> : null; })()}
+        {(() => { const why = !forwardApi.settings.enabled ? 'Forwarding is turned off right now' : limits.daily === 0 ? 'Your plan has no daily forwards left' : !draft.accountId ? 'Select an Authorized Account first' : type !== 'Text' && !draft.sourceId ? 'Select a Source Group first (needed for Photo/Video/File/Poll)' : groups.length === 0 ? 'No groups available for forwarding' : !groups.some(g => selected.has(g.id)) ? 'Select at least one group' : tooMany ? `${selectedCount} groups selected, but one task can send to at most ${maxGroups}. Unselect ${selectedCount - maxGroups} groups (or tap Select All to pick the first ${maxGroups}).` : type === 'Text' && !msg.trim() ? 'Write a message first' : ''; return why ? <p role="status" className="text-center text-sm text-destructive">{why}</p> : null; })()}
         {notice && <p role="status" aria-live="polite" aria-atomic="true" className="break-words text-center text-sm text-gold">{notice}</p>}
-        <Button aria-busy={starting} disabled={starting || !forwardApi.settings.enabled || limits.daily === 0 || groups.length === 0 || !draft.accountId || (type !== 'Text' && !draft.sourceId) || !groups.some(g => selected.has(g.id)) || (type === 'Text' && !msg.trim())} onClick={() => void start()} className="btn-glow flex h-auto min-h-20 w-full items-center justify-center gap-3 rounded-full py-4">
+        <Button aria-busy={starting} disabled={starting || !forwardApi.settings.enabled || limits.daily === 0 || groups.length === 0 || !draft.accountId || (type !== 'Text' && !draft.sourceId) || !groups.some(g => selected.has(g.id)) || tooMany || (type === 'Text' && !msg.trim())} onClick={() => void start()} className="btn-glow flex h-auto min-h-20 w-full items-center justify-center gap-3 rounded-full py-4">
           <Rocket className="size-8" />
           <span className="min-w-0 break-words text-left"><span className="block text-xl font-bold">{starting ? 'Submitting…' : contentAt(content, "Forward Button")?.text ?? "Start Mass Forward"}</span><span className="text-sm opacity-80">(Authorized Forwarding)</span></span>
         </Button>

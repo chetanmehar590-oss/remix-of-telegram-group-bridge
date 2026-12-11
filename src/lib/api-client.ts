@@ -11,14 +11,24 @@ export function telegramInitData(): string {
   return (window as TgWindow).Telegram?.WebApp?.initData ?? "";
 }
 
+const FIELD_LABELS: Record<string, string> = { targetIds: "Groups", sourceId: "Source group", accountId: "Account", message: "Message", delay: "Delay", messageIds: "Message IDs", name: "Name" };
+/** Turns a generic "Invalid input" reply into the first field problem the server reported. */
+export function errorText(error: string | undefined, details: unknown): string | undefined {
+  const first = Array.isArray(details) ? (details[0] as { path?: unknown; message?: unknown } | undefined) : undefined;
+  if (!error || !first || typeof first.message !== "string") return error;
+  const field = typeof first.path === "string" ? first.path.split(".")[0] ?? "" : "";
+  const label = FIELD_LABELS[field] ?? field;
+  return `${error} — ${label ? `${label}: ` : ""}${first.message}`;
+}
+
 async function raw(path: string, init: RequestInit = {}) {
   const headers = new Headers(init.headers);
   if (init.body && !(init.body instanceof FormData)) headers.set("content-type", "application/json");
   if (token) headers.set("authorization", `Bearer ${token}`);
   const res = await fetch(path, { ...init, headers, credentials: "include" });
   if (res.ok && init.headers && new Headers(init.headers).get("accept") === "application/octet-stream") return await res.blob();
-  const json = (await res.json().catch(() => null)) as { ok?: boolean; data?: unknown; error?: string } | null;
-  if (!res.ok || !json?.ok) throw new ApiError(res.status, json?.error ?? `Request failed (${res.status})`);
+  const json = (await res.json().catch(() => null)) as { ok?: boolean; data?: unknown; error?: string; details?: unknown } | null;
+  if (!res.ok || !json?.ok) throw new ApiError(res.status, errorText(json?.error, json?.details) ?? `Request failed (${res.status})`);
   return json.data;
 }
 
