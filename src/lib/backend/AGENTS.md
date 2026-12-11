@@ -8,3 +8,4 @@
 
 - Mini App discovery always scopes both record owner and MTProto Telegram identity to the validated opener, even for Owner sessions; only the admin discovery endpoint opts into global scope. Why: Mini App use must never inherit Owner catalogue visibility.
 - Discovered destination IDs are saved per Telegram account and resolved by account/user/access status at task creation and sending; internal input peers stay server-only and MTProto verifies chat rights, while existing Owner restrictions and legacy Bot API group gates remain enforced. Why: dialog visibility is not permission to send and must not bypass account isolation.
+- Custom text tasks may omit the source group (sourceChatId ''); worker skips source checks only for Custom message. Why: users send one typed message to many groups.

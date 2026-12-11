@@ -36,7 +36,7 @@ export function forwardingEngine(db, { workerId, tg, minimumInterval = 3000, sto
  }
  async function prepare(task,context){
   if(task.prepared)return;
-  if(!await chatAccess(task,context,task.sourceChatId,true))throw permission('Forwarding source permissions are unavailable');
+  if(task.sourceChatId&&!await chatAccess(task,context,task.sourceChatId,true))throw permission('Forwarding source permissions are unavailable');
   let snapshot=task.pendingSourceIds;
   let cursor=task.pendingSourceCursor??task.lastSourceMessageId??0;
   if(!snapshot){const read=task.messageType==='Custom message'?[0]:await readSource(db,context,task);snapshot=Array.isArray(read)?read:read.ids;cursor=Array.isArray(read)?Math.max(cursor,...read):Math.max(cursor,read.cursor);await tasks.updateOne({_id:task._id,lockedBy:workerId,status:'running'},{$set:{pendingSourceIds:snapshot,pendingSourceCursor:cursor,updatedAt:now()}});}
@@ -69,7 +69,7 @@ export function forwardingEngine(db, { workerId, tg, minimumInterval = 3000, sto
    job=await queue.findOneAndUpdate({taskId:String(task._id),status:{$in:['queued','retry']},nextAttemptAt:{$lte:now()}},{$set:{status:'claimed',leaseOwner:leaseToken,leaseUntil:new Date(clock()+60000),updatedAt:now()},$inc:{attempts:1}},{sort:{sequence:1},returnDocument:'after'});
    if(!job){const next=await queue.find({taskId:String(task._id),status:{$in:['queued','retry']}}).sort({nextAttemptAt:1}).limit(1).toArray();if(next[0])await tasks.updateOne({_id:task._id,lockedBy:workerId,status:'running'},{$set:{nextAttemptAt:next[0].nextAttemptAt}});else await finish(task);return;}
    g=await settings();await validate(task,g);
-   const target=await chatAccess(task,context,job.targetChatId),source=await chatAccess(task,context,task.sourceChatId,true);
+   const target=await chatAccess(task,context,job.targetChatId),source=task.sourceChatId?await chatAccess(task,context,task.sourceChatId,true):task.messageType==='Custom message';
    if(!task.targetChatIds.includes(job.targetChatId)||job.accountId!==context.id)throw permission('Queue destination or account does not match saved task');
    if(!target||!source)throw permission('Source or target permissions are no longer authorized');
    const freshAccount=await db.collection('telegram_accounts').findOne({_id:context.account._id});

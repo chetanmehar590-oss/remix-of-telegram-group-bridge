@@ -55,8 +55,9 @@ export async function sendAccountMessage(db, context, task, chatId, messageId, o
   if (!user) throw new Error('User account is not active');
   const me = await context.client.getMe(); context.client._yfpIdentity = me;
   if (Number(me.id) !== account.telegram_user_id) throw new Error('AUTH_KEY_INVALID');
-  const fromPeer = await peer(context.client, db, task, task.sourceChatId, true), toPeer = await peer(context.client, db, task, chatId, false);
+  const fromPeer = task.sourceChatId ? await peer(context.client, db, task, task.sourceChatId, true) : null, toPeer = await peer(context.client, db, task, chatId, false);
   if (task.messageType !== 'Custom message') {
+    if (!fromPeer) throw Object.assign(new Error('Source group is required to forward messages'), { permissionError: true });
     const messages = await context.client.getMessages(fromPeer, { ids: [messageId] });
     const message = messages[0];
     if (!message || message.className === 'MessageEmpty' || message.noforwards || (!task.includeMedia && message.media)) throw Object.assign(new Error('Source message is missing, protected or has disabled media'), { permissionError: true });
@@ -78,7 +79,7 @@ export async function sendAccountMessage(db, context, task, chatId, messageId, o
   const freshTask = await db.collection('forwarding_tasks').findOne({ _id: task._id, status: 'running' });
   const freshAccount = await col.findOne({ _id: account._id, lease_owner: context.lease, enabled: true, forwarding_enabled: true, connection_status: 'connected' });
   if (!freshTask || !authorizedAccount(freshAccount, task.ownerTelegramId)) throw new Error('Task or account access changed');
-  for (const [id, source] of [[task.sourceChatId, true], [chatId, false]]) {
+  for (const [id, source] of [...(task.sourceChatId ? [[task.sourceChatId, true]] : []), [chatId, false]]) {
     const dialog = await db.collection('telegram_account_dialogs').findOne({ account_id: context.id, user_id: task.ownerTelegramId, telegram_chat_id: id });
     if (dialog && !await permittedAccountDialog(db, task.ownerTelegramId, id, context.id, source)) throw new Error('Discovered group access changed before submission');
   }

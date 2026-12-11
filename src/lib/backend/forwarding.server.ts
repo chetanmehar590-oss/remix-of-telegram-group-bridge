@@ -23,11 +23,12 @@ async function resources(db: Db, userId: number, task: Pick<ForwardCreate, 'acco
  if (!account || !canUseAccount(account, userId)) throw new HttpError(403, 'Select an authorized, enabled account with a fresh Telegram session check');
  if (starting && Number(account['daily_limit'] ?? 0) <= 0) throw new HttpError(409, 'The Owner must set a positive account sending limit');
  const base = { user_id: userId, is_active: true, access_enabled: true, user_removed: { $ne: true }, connection_status: 'verified' };
- const legacySource = await db.collection('groups').findOne({ _id: oid(task.sourceId), ...base, 'permissions.source': true, 'bot_permissions.can_read': true });
+ const noSource = !task.sourceId;
+ const legacySource = noSource ? null : await db.collection('groups').findOne({ _id: oid(task.sourceId), ...base, 'permissions.source': true, 'bot_permissions.can_read': true });
  const legacyTargets = await db.collection('groups').find({ _id: { $in: task.targetIds.map(oid) }, ...base, 'permissions.forwarding': true, 'permissions.target': true, 'bot_permissions.can_send': true }).toArray();
  const dialogBase = { account_id: task.accountId, user_id: userId, access_status: 'accessible' };
  const ownIdentity = account['user_id'] === userId && account['telegram_user_id'] === userId;
- const discovered = ownIdentity ? await db.collection('telegram_account_dialogs').find({ ...dialogBase, _id: { $in: [task.sourceId, ...task.targetIds].map(oid) } }).toArray() : [];
+ const discovered = ownIdentity ? await db.collection('telegram_account_dialogs').find({ ...dialogBase, _id: { $in: [...(noSource ? [] : [task.sourceId]), ...task.targetIds].map(oid) } }).toArray() : [];
  // Existing Owner group restrictions always win over a visible dialog.
  const allowedDialogs: Document[] = [];
  for (const dialog of discovered) {
@@ -36,11 +37,11 @@ async function resources(db: Db, userId: number, task: Pick<ForwardCreate, 'acco
   if (restriction && (!restriction['is_active'] || !restriction['access_enabled'] || restriction['user_removed'] || !(sourceRole ? restriction['permissions']?.source : restriction['permissions']?.forwarding && restriction['permissions']?.target))) continue;
   allowedDialogs.push(dialog);
  }
- const source = legacySource ?? allowedDialogs.find(d => String(d['_id']) === task.sourceId);
+ const source = noSource ? null : legacySource ?? allowedDialogs.find(d => String(d['_id']) === task.sourceId);
  const targets = task.targetIds.map(id => legacyTargets.find(d => String(d['_id']) === id) ?? allowedDialogs.find(d => String(d['_id']) === id)).filter((d): d is Document => d !== undefined);
 
- if (!source || targets.length !== task.targetIds.length) throw new HttpError(403, 'Source or target groups are not authorized');
- if (targets.some(g => g['telegram_chat_id'] === source['telegram_chat_id'])) throw new HttpError(400, 'Source cannot be a target');
+ if ((!noSource && !source) || targets.length !== task.targetIds.length) throw new HttpError(403, 'Source or target groups are not authorized');
+ if (source && targets.some(g => g['telegram_chat_id'] === source['telegram_chat_id'])) throw new HttpError(400, 'Source cannot be a target');
  return { user, plan, settings, source, targets, account };
 }
 export async function createForwardTask(db: Db, actor: Actor, input: unknown) {
@@ -57,7 +58,7 @@ export async function createForwardTask(db: Db, actor: Actor, input: unknown) {
   await db.collection('users').updateOne({ _id: r.user._id, account_status: 'active' }, { $inc: { forwarding_catalogue_version: 1 } }, { session });
   const count = await db.collection('forwarding_tasks').countDocuments({ ownerTelegramId: userId, deletedAt: { $exists: false }, status: { $in: ['draft','scheduled','queued','running','paused'] } }, { session });
   if (count >= Number(r.plan['limits']?.forwardingTasks ?? 0)) throw new HttpError(409, 'Your active forwarding-task limit has been reached');
-  const now = new Date(), doc = { _id: new ObjectId(), schemaVersion: 2, name: data.name, ownerTelegramId: userId, sourceId: data.sourceId, targetIds: data.targetIds, sourceChatId: r.source['telegram_chat_id'], targetChatIds: r.targets.map(g => g['telegram_chat_id']), accountIds: [data.accountId], messageType: data.messageType, customText: data.messageType === 'Custom message' ? data.message : '', messageIds: data.messageIds, messageLimit: data.messageLimit, delaySec: data.delay, includeMedia: data.media, asCopy: data.asCopy, automatic: data.automatic, randomDelay: data.randomDelay, intervalSec: data.intervalSec,
+  const now = new Date(), doc = { _id: new ObjectId(), schemaVersion: 2, name: data.name, ownerTelegramId: userId, sourceId: data.sourceId, targetIds: data.targetIds, sourceChatId: r.source ? r.source['telegram_chat_id'] : '', targetChatIds: r.targets.map(g => g['telegram_chat_id']), accountIds: [data.accountId], messageType: data.messageType, customText: data.messageType === 'Custom message' ? data.message : '', messageIds: data.messageIds, messageLimit: data.messageLimit, delaySec: data.delay, includeMedia: data.media, asCopy: data.asCopy, automatic: data.automatic, randomDelay: data.randomDelay, intervalSec: data.intervalSec,
    runAt, nextAttemptAt: runAt, status: data.start ? runAt > now ? 'scheduled' : 'queued' : 'draft', idempotencyKey: data.idempotencyKey, prepared: false, retryCount: 0, lastSourceMessageId: 0, createdAt: now, updatedAt: now };
   await db.collection('forwarding_tasks').insertOne(doc, { session });
   await db.collection('forwarding_logs').insertOne({ taskId: String(doc._id), ownerTelegramId: userId, action: 'created', message: 'Task created; no messages sent', actorId: actor.tgId, createdAt: now }, { session });
