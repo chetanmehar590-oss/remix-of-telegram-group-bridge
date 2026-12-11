@@ -13,3 +13,4 @@
 Steps 1–17 remain intact. No Step 19 work.
 - [ ] Update OWNER_TELEGRAM_ID, SESSION_SECRET, TELEGRAM_BOT_TOKEN, TELEGRAM_WEBHOOK_SECRET via secure form
 - [ ] Koyeb deployment: confirm which secrets must also be set on Koyeb web/worker and webhook re-registration steps
+- [ ] Hosting plan: code on GitHub, web + worker on Koyeb; give exact env var placement and post-deploy steps (db-init, webhook register)
