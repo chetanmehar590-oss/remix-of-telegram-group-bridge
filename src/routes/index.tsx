@@ -57,6 +57,8 @@ function Index() {
   const syncStatus = discovery.query.data?.accounts.find(a => a.account_id === draft.accountId);
   const [discoveryBusy, setDiscoveryBusy] = useState(false);
   const [notice, setNotice] = useState("");
+  const [starting, setStarting] = useState(false);
+  const startInFlight = useRef(false);
   const content = useContent(settings.language);
   const [tab, setTab] = useState("Forward");
   const [type, setType] = useState("Text");
@@ -93,7 +95,20 @@ function Index() {
     { label: 'Acknowledgement Rate', value: forwardApi.query.isSuccess && sent+failed ? `${(100*sent/(sent+failed)).toFixed(1)}%` : '—', Icon: ShieldCheck, tone: 'stat-green' },
     { label: 'Worker', value: !forwardApi.query.isSuccess ? '—' : forwardApi.query.data?.health.some(h => h.alive) ? 'Heartbeat active' : 'Offline', Icon: Server, tone: 'stat-blue' },
   ];
-  const start = () => { setNotice(''); void forwardApi.create({ ...draft, name: type === 'Text' ? msg.trim().slice(0,80) || 'Text forwarding' : 'Source message forwarding', targetIds: groups.filter(g => selected.has(g.id)).map(g => g.id), messageType: type === 'Text' ? 'Custom message' : 'Recent messages', message: type === 'Text' ? msg : '', media: type !== 'Text', delay: forwardApi.settings.delay },true).then(task => { setNotice(`${task.name} queued; counters require Telegram acknowledgement`); setDraft(blankForwardDraft()); }).catch(e => setNotice(e instanceof Error ? e.message : 'Forwarding failed')); };
+  const start = async () => {
+    if (startInFlight.current) return;
+    startInFlight.current = true;
+    setStarting(true); setNotice('Submitting forwarding task…');
+    try {
+      const task = await forwardApi.create({ ...draft, name: type === 'Text' ? msg.trim().slice(0,80) || 'Text forwarding' : 'Source message forwarding', targetIds: groups.filter(g => selected.has(g.id)).map(g => g.id), messageType: type === 'Text' ? 'Custom message' : 'Recent messages', message: type === 'Text' ? msg : '', media: type !== 'Text', delay: forwardApi.settings.delay }, true);
+      setNotice(`${task.name} queued; counters require Telegram acknowledgement`);
+      setDraft(blankForwardDraft());
+    } catch (e) {
+      setNotice(e instanceof Error ? e.message : 'Forwarding failed');
+    } finally {
+      startInFlight.current = false; setStarting(false);
+    }
+  };
   return (
     <main className="min-h-screen bg-app px-3 py-4 text-foreground">
       <div className="mx-auto max-w-md space-y-4">
@@ -123,7 +138,6 @@ function Index() {
         {theme.components.links && <div className="flex flex-wrap gap-2">{[["Bot", `https://t.me/${settings.botUsername.slice(1)}`], ["Support", settings.supportLink], ["Channel", settings.channelLink], ["Group", settings.groupLink]].map(([label, url]) => url && <Button key={label} asChild size="sm" variant="outline"><a href={url} target="_blank" rel="noopener noreferrer"><Link2 />{label}</a></Button>)}</div>}
         {!settings.registration && <p className="text-xs text-gold">New user registration disabled by Owner.</p>}
         {forwardApi.query.error && <p role="alert" className="break-words text-xs text-destructive">{forwardApi.query.error.message}</p>}
-        {notice && <p role="status" className="text-sm text-gold">{notice}</p>}
 
         {theme.components.stats && <section className="grid grid-cols-3 gap-2">
           {STATS.map(({ label, value, Icon, tone }) => (
@@ -209,9 +223,10 @@ function Index() {
         </section>
 
         {(() => { const why = !forwardApi.settings.enabled ? 'Forwarding is turned off right now' : limits.daily === 0 ? 'Your plan has no daily forwards left' : !draft.accountId ? 'Select an Authorized Account first' : type !== 'Text' && !draft.sourceId ? 'Select a Source Group first (needed for Photo/Video/File/Poll)' : groups.length === 0 ? 'No groups available for forwarding' : !groups.some(g => selected.has(g.id)) ? 'Select at least one group' : type === 'Text' && !msg.trim() ? 'Write a message first' : ''; return why ? <p role="status" className="text-center text-sm text-destructive">{why}</p> : null; })()}
-        <Button disabled={!forwardApi.settings.enabled || limits.daily === 0 || groups.length === 0 || !draft.accountId || (type !== 'Text' && !draft.sourceId) || !groups.some(g => selected.has(g.id)) || (type === 'Text' && !msg.trim())} onClick={start} className="btn-glow flex h-auto min-h-20 w-full items-center justify-center gap-3 rounded-full py-4">
+        {notice && <p role="status" aria-live="polite" aria-atomic="true" className="break-words text-center text-sm text-gold">{notice}</p>}
+        <Button aria-busy={starting} disabled={starting || !forwardApi.settings.enabled || limits.daily === 0 || groups.length === 0 || !draft.accountId || (type !== 'Text' && !draft.sourceId) || !groups.some(g => selected.has(g.id)) || (type === 'Text' && !msg.trim())} onClick={() => void start()} className="btn-glow flex h-auto min-h-20 w-full items-center justify-center gap-3 rounded-full py-4">
           <Rocket className="size-8" />
-          <span className="min-w-0 break-words text-left"><span className="block text-xl font-bold">{contentAt(content, "Forward Button")?.text ?? "Start Mass Forward"}</span><span className="text-sm opacity-80">(Authorized Forwarding)</span></span>
+          <span className="min-w-0 break-words text-left"><span className="block text-xl font-bold">{starting ? 'Submitting…' : contentAt(content, "Forward Button")?.text ?? "Start Mass Forward"}</span><span className="text-sm opacity-80">(Authorized Forwarding)</span></span>
         </Button>
         <ForwardTaskControls api={forwardApi} />
       </div>

@@ -25,6 +25,7 @@ Steps 1–17 remain intact. No Step 19 work.
 - [ ] Surface safe exact errors in Mini App and Owner Panel; run targeted tests and report whether real Telegram login was tested.
 
 ## Mini App account-specific discovery and destinations
+- [x] Keep Start submission progress and server errors beside the button; block repeat clicks while submitting without changing forwarding permissions or limits.
 - [x] Scope Mini App discovery to the validated opener, including Owner sessions; require explicit MTProto authorization.
 - [x] Integrate account-linked discovered destinations with saved forwarding tasks and worker permission checks.
 - [x] Test identity validation, isolation, pagination, selection and forwarding; 106 app / 66 worker tests and three signed-out browser sizes; report in TELEGRAM-DISCOVERY-REPORT.md.

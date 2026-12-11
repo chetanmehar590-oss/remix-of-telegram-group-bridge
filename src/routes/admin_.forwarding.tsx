@@ -40,6 +40,8 @@ function ForwardingCenter() {
   const [q, setQ] = useState(""); const [status, setStatus] = useState("All");
   const [selected, setSelected] = useState<string[]>([]); const [bulk, setBulk] = useState<TaskAction>("Pause");
   const [detail, setDetail] = useState<string>(); const [notice, setNotice] = useState(""); const [error, setError] = useState("");
+  const feedback = useRef<HTMLDivElement>(null);
+  useEffect(() => { if (notice || error) feedback.current?.scrollIntoView({ block: 'nearest' }); }, [notice, error]);
   const [period, setPeriod] = useState("Last 7 Days"); const formRef = useRef<HTMLFormElement>(null);
   const attempt = (fn: () => unknown | Promise<unknown>) => { setError(''); void Promise.resolve().then(fn).catch(e => setError(e instanceof Error ? e.message : 'Forwarding request failed')); };
   const nameOf = (id: string) => catalogue.find(g => g.id === id)?.name ?? "Unavailable group";
@@ -74,8 +76,10 @@ function ForwardingCenter() {
     <div className="grid grid-cols-2 gap-2 md:grid-cols-3 xl:grid-cols-6">{stats.map(s => <div key={s.label} className={`${s.tone} flex min-w-0 items-center gap-2 rounded-lg border p-3`}><s.Icon className="size-7 shrink-0" /><div className="min-w-0"><p className="text-xs">{s.label}</p><p className="text-xl font-bold">{api.query.isSuccess ? s.value.toLocaleString("en-IN") : "—"}</p></div></div>)}</div>
     <nav className="flex flex-wrap gap-2" aria-label="Forwarding views">{views.map((v, i) => { const Icon = icons[i] ?? Activity; return <Button key={v} variant="outline" className={view === v ? "btn-glow" : "glass"} onClick={() => pickView(v)}><Icon />{v}</Button>; })}</nav>
     {api.query.error && <p role="alert" className="break-words border-l-2 border-destructive px-3 py-2 text-sm">{api.query.error.message}</p>}
-    {notice && <p role="status" className="border-l-2 border-success px-3 py-2 text-sm">{notice}</p>}
-    {error && <p role="alert" className="break-words border-l-2 border-destructive px-3 py-2 text-sm">{error}</p>}
+    <div ref={feedback}>
+      {notice && <p role="status" className="border-l-2 border-success px-3 py-2 text-sm">{notice}</p>}
+      {error && <p role="alert" className="break-words border-l-2 border-destructive px-3 py-2 text-sm">{error}</p>}
+    </div>
     <div className={`grid items-start gap-5 ${view === "Create Forward Task" ? "lg:grid-cols-[minmax(0,1fr)_minmax(300px,1fr)]" : "xl:grid-cols-[minmax(0,1fr)_320px]"}`}>
       <section className="min-w-0 space-y-3 border-t border-primary pt-3">
         <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="flex items-center gap-2 text-lg font-bold"><Activity className="size-5" />{view === "Forward Logs" ? "Forward Logs" : view === "Task History" ? "Task History" : view === "Auto Forward" ? "Auto Forward Tasks" : "Live Forward Monitor"}</h2><span className="text-xs text-gold">{api.query.isSuccess ? "MongoDB records" : "Unavailable"}</span></div>
