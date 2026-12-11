@@ -41,7 +41,7 @@ function database() {
 function setup(count = 1, fetchPage) {
   const db = database(); let now = Date.now();
   db.store.users = [{ telegram_id: 321, account_status: 'active' }];
-  db.store.telegram_accounts = Array.from({ length: count }, (_, i) => ({ _id: new ObjectId(), user_id: 321, telegram_user_id: 800 + i, enabled: true, account_status: 'active', connection_status: 'connected', encrypted_session_reference: `test-session-${i}`, discovery_registered: true, discovery_requested_at: new Date(now) }));
+  db.store.telegram_accounts = Array.from({ length: count }, (_, i) => ({ _id: new ObjectId(), user_id: 321, telegram_user_id: 800 + i, enabled: true, account_status: 'active', connection_status: 'connected', encrypted_session_reference: `test-session-${i}`, discovery_registered: true, discovery_schema: 2, discovery_requested_at: new Date(now) }));
   const opened = []; const calls = [];
   const engine = dialogDiscoveryEngine(db, { workerId: 'test', clock: () => now, open: async a => { opened.push(a.telegram_user_id); return { accountId: String(a._id), disconnect: async () => {} }; }, fetchPage: async (c, cursor) => { calls.push({ accountId: c.accountId, cursor }); return fetchPage(c, cursor); } });
   return { db, engine, opened, calls, advance: ms => { now += ms; }, run: async n => { for (let i = 0; i < n; i++) { await engine.tick(); now += 2000; } } };
@@ -174,4 +174,25 @@ test('a later duplicate with changed access updates counters without inflating d
   const s = setup(1, async (_c, offset) => ({ rows: [{ ...row(), access_status: offset.folder === 0 ? 'inaccessible' : 'accessible' }], ended: true, cursor: offset }));
   await s.run(2); const j = s.db.store.telegram_dialog_syncs[0];
   assert.equal(j.status, 'completed'); assert.equal(j.discovered, 1); assert.equal(j.failed, 0); assert.equal(j.synced, 1);
+});
+test('send permission comes from Telegram rights; unknown rights are unverified, channels and bans are denied', async () => {
+  const { sendPermission, maskPhone } = await import('./dialog-discovery-core.mjs');
+  const rights = (r = {}) => ({ sendMessages: false, sendPlain: false, untilDate: 0, ...r });
+  const sg = (e = {}) => ({ className: 'Channel', megagroup: true, defaultBannedRights: rights(), ...e });
+  assert.equal(sendPermission(sg()).send_permission, 'allowed');
+  assert.equal(sendPermission({ className: 'Channel', broadcast: true }).send_permission, 'denied');
+  assert.equal(sendPermission(sg({ left: true })).membership, 'left');
+  assert.equal(sendPermission(sg({ left: true })).send_permission, 'denied');
+  assert.equal(sendPermission({ className: 'ChannelForbidden' }).membership, 'banned');
+  assert.equal(sendPermission(sg({ bannedRights: rights({ sendMessages: true }) })).send_permission, 'denied');
+  assert.equal(sendPermission(sg({ bannedRights: rights({ sendMessages: true, untilDate: 1 }) })).send_permission, 'allowed', 'expired restriction');
+  assert.equal(sendPermission(sg({ defaultBannedRights: rights({ sendMessages: true }) })).send_permission, 'denied');
+  assert.equal(sendPermission(sg({ defaultBannedRights: rights({ sendMessages: true }), adminRights: {} })).send_permission, 'allowed', 'admins post despite default bans');
+  assert.equal(sendPermission(sg({ defaultBannedRights: undefined })).send_permission, 'unverified');
+  assert.equal(sendPermission(sg({ min: true })).send_permission, 'unverified');
+  assert.equal(sendPermission({ className: 'Chat', defaultBannedRights: rights() }).send_permission, 'allowed');
+  assert.equal(sendPermission({ className: 'Chat', defaultBannedRights: rights(), migratedTo: {} }).send_permission, 'denied');
+  assert.equal(discoveryChat(sg(), '-100').send_permission, 'allowed');
+  assert.equal(maskPhone('+919876543210'), '+91••••••••10');
+  assert.equal(maskPhone(''), '');
 });

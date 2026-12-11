@@ -13,7 +13,7 @@ function database(account: Record<string, unknown> | null = { _id: id, user_id: 
     let filter: Record<string, unknown> = {};
     const matches = (row: Record<string, unknown>) => new Query(filter).test(name === 'telegram_accounts' && typeof row['_id'] === 'string' ? { ...row, _id: new ObjectId(row['_id']) } : row);
     const chain = { sort: () => chain, skip: () => chain, limit: () => chain, toArray: async () => name === 'telegram_accounts' ? account && matches(account) ? [account] : [] : name === 'telegram_dialog_syncs' ? sync && matches(sync) ? [sync] : [] : dialogs.filter(matches) };
-    return { find: (...args: unknown[]) => { track('find', args); filter = args[0] as Record<string, unknown>; return chain; }, countDocuments: async () => 0,
+    return { find: (...args: unknown[]) => { track('find', args); filter = args[0] as Record<string, unknown>; return chain; }, countDocuments: async () => 0, aggregate: (...args: unknown[]) => { track('aggregate', args); return { toArray: async () => [] }; },
       findOne: async (...args: unknown[]) => { track('findOne', args); filter = args[0] as Record<string, unknown>; return name === 'users' ? { account_status: 'active' } : name === 'telegram_accounts' ? account && matches(account) ? account : null : sync; },
       updateOne: async (...args: unknown[]) => { track('updateOne', args); return { matchedCount: 1 }; } };
   } } as unknown as Db;
@@ -23,7 +23,7 @@ describe('account discovery security and queue contracts (not live MongoDB/Teleg
   it('only reads accounts belonging to the signed-in user and filters catalogue by those IDs', async () => {
     const { db, calls } = database(); await listDiscovery(db, actor, {});
     expect(calls.find(c => c.name === 'telegram_accounts' && c.op === 'find')?.args[0]).toMatchObject({ user_id: 321 });
-    expect(calls.find(c => c.name === 'telegram_account_dialogs' && c.op === 'find')?.args[0]).toEqual({ account_id: { $in: [id] }, user_id: 321 });
+    expect(calls.find(c => c.name === 'telegram_account_dialogs' && c.op === 'find')?.args[0]).toEqual({ account_id: { $in: [id] }, user_id: 321, access_status: 'accessible' });
   });
   it('rejects another account selection before reading its catalogue', async () => {
     const { db, calls } = database(); await expect(listDiscovery(db, actor, { account_id: 'b'.repeat(24) })).rejects.toMatchObject({ status: 404 });
@@ -49,12 +49,17 @@ describe('account discovery security and queue contracts (not live MongoDB/Teleg
     const { db, calls } = database(); await listDiscovery(db, { ...actor, isOwner: true }, {}, true);
     expect(calls.find(c => c.name === 'telegram_accounts' && c.op === 'find')?.args[0]).not.toHaveProperty('user_id');
   });
-  it('Owner Mini App is scoped to the opener, not all managed accounts', async () => {
+  it('Owner Mini App is scoped to the opener\'s own accounts, not all managed accounts', async () => {
     const { db, calls } = database(); await listDiscovery(db, { ...actor, isOwner: true }, {});
-    expect(calls.find(c => c.name === 'telegram_accounts' && c.op === 'find')?.args[0]).toMatchObject({ user_id: 321, telegram_user_id: 321 });
+    const filter = calls.find(c => c.name === 'telegram_accounts' && c.op === 'find')?.args[0];
+    expect(filter).toMatchObject({ user_id: 321 }); expect(filter).not.toHaveProperty('telegram_user_id');
   });
-  it('accounts authorized under another Telegram identity never expose their dialogs', async () => {
-    const { db } = database({ _id: id, user_id: 321, telegram_user_id: 654 });
+  it('every Telegram account the user connected is listed, including a second Telegram identity', async () => {
+    const { db } = database({ _id: id, user_id: 321, telegram_user_id: 654, connection_status: 'expired', account_status: 'inactive', enabled: false });
+    expect((await listDiscovery(db, actor, {})).accounts).toMatchObject([{ account_id: id, connection_status: 'expired', enabled: false }]);
+  });
+  it('accounts of another user never expose their dialogs', async () => {
+    const { db } = database({ _id: id, user_id: 999, telegram_user_id: 321 });
     expect((await listDiscovery(db, actor, {})).accounts).toEqual([]);
     await expect(requestDiscovery(db, actor, { account_id: id })).rejects.toMatchObject({ status: 404 });
   });
@@ -65,12 +70,19 @@ describe('account discovery security and queue contracts (not live MongoDB/Teleg
   it('saves multiple verified destinations on the same account and reads them back', async () => {
     const { ObjectId } = await import('mongodb');
     const targets = ['b'.repeat(24), 'c'.repeat(24)];
-    const { db, calls } = database(undefined, null, targets.map(t => ({ _id: new ObjectId(t), account_id: id, user_id: 321, access_status: 'accessible' })));
+    const { db, calls } = database(undefined, null, targets.map(t => ({ _id: new ObjectId(t), account_id: id, user_id: 321, access_status: 'accessible', type: 'supergroup', send_permission: 'allowed' })));
     expect(await saveDestinations(db, actor, { account_id: id, destination_ids: targets })).toEqual({ account_id: id, destination_ids: targets });
-    expect(calls.find(c => c.op === 'updateOne')?.args[0]).toMatchObject({ user_id: 321, telegram_user_id: 321 });
+    expect(calls.find(c => c.op === 'updateOne')?.args[0]).toMatchObject({ user_id: 321 });
     expect(calls.find(c => c.op === 'updateOne')?.args[1]).toMatchObject({ $set: { forwarding_destination_ids: targets } });
     const readback = database({ _id: id, user_id: 321, telegram_user_id: 321, forwarding_destination_ids: targets });
     expect((await listDiscovery(readback.db, actor, {})).accounts[0]?.destination_ids).toEqual(targets);
+  });
+  it('rejects groups whose send permission is unverified or that are channels', async () => {
+    const { ObjectId } = await import('mongodb'); const a = 'b'.repeat(24), b = 'c'.repeat(24);
+    const { db, calls } = database(undefined, null, [{ _id: new ObjectId(a), account_id: id, user_id: 321, access_status: 'accessible', type: 'supergroup', send_permission: 'unverified' }, { _id: new ObjectId(b), account_id: id, user_id: 321, access_status: 'accessible', type: 'channel', send_permission: 'allowed' }]);
+    await expect(saveDestinations(db, actor, { account_id: id, destination_ids: [a] })).rejects.toMatchObject({ status: 403 });
+    await expect(saveDestinations(db, actor, { account_id: id, destination_ids: [b] })).rejects.toMatchObject({ status: 403 });
+    expect(calls.some(c => c.op === 'updateOne')).toBe(false);
   });
   it('rejects foreign-account destinations without saving', async () => {
     const { ObjectId } = await import('mongodb'); const target = 'b'.repeat(24);

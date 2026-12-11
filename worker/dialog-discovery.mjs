@@ -2,7 +2,7 @@
 import { Api, utils } from 'teleproto';
 import { ObjectId } from 'mongodb';
 import { openAccount, leaseAccount, releaseAccount, failAccount, authFailure } from './account-runtime.mjs';
-import { DISCOVERY_INTERVAL_MS, DISCOVERY_PAGE_SIZE, discoveryEligible, discoveryError, discoveryChat } from './dialog-discovery-core.mjs';
+import { DISCOVERY_INTERVAL_MS, DISCOVERY_PAGE_SIZE, discoveryEligible, discoveryError, discoveryChat, DISCOVERY_SCHEMA, maskPhone } from './dialog-discovery-core.mjs';
 
 const emptyCursor = () => ({ folder: 0, id: 0, date: 0, peer: null, excludePinned: false });
 export async function initializeDiscovery(db) {
@@ -83,8 +83,8 @@ export function dialogDiscoveryEngine(db, { workerId, stopping = () => false, al
         }
       }
       // Completed scans are automatically refreshed every six hours, including pre-existing accounts.
-      const legacy = await accounts.findOne({ connection_status: 'connected', account_status: 'active', enabled: true, owner_enabled: { $ne: false }, removed_at: { $exists: false }, discovery_registered: { $ne: true } });
-      if (legacy) { await accounts.updateOne({ _id: legacy._id }, { $set: { discovery_registered: true, discovery_requested_at: now } }); }
+      const legacy = await accounts.findOne({ connection_status: 'connected', account_status: 'active', enabled: true, owner_enabled: { $ne: false }, removed_at: { $exists: false }, discovery_requested_at: { $exists: false }, $or: [{ discovery_registered: { $ne: true } }, { discovery_schema: { $ne: DISCOVERY_SCHEMA } }] });
+      if (legacy) { await accounts.updateOne({ _id: legacy._id }, { $set: { discovery_registered: true, discovery_schema: DISCOVERY_SCHEMA, discovery_requested_at: now } }); }
       const due = await jobs.findOne({ status: { $in: ['completed', 'partial', 'failed', 'blocked'] }, next_sync_at: { $lte: now }, $or: [{ lease_until: { $exists: false } }, { lease_until: { $lte: now } }] });
       if (due) await jobs.updateOne({ _id: due._id, status: due.status, next_sync_at: due.next_sync_at }, { $set: { status: 'queued', cursor: emptyCursor(), discovered: 0, synced: 0, failed: 0, pages: 0, attempts: 0, pagination_complete: false, next_attempt_at: now, run_id: new ObjectId().toHexString(), started_at: now, error: '' } });
       lease = `${workerId}:discovery:${new ObjectId()}`;
@@ -96,6 +96,11 @@ export function dialogDiscoveryEngine(db, { workerId, stopping = () => false, al
       if (!discoveryEligible(account) || !user) throw new Error('ACCOUNT_DISCOVERY_UNAVAILABLE');
       if (stopping() || !await allowed()) return;
       client = await open(account);
+      if (!account.phone_masked && typeof client.getMe === 'function') {
+        const me = await client.getMe().catch(() => null);
+        const masked = me && Number(me.id) === account.telegram_user_id ? maskPhone(me.phone) : '';
+        if (masked) await accounts.updateOne({ _id: account._id }, { $set: { phone_masked: masked } });
+      }
       const page = await fetchPage(client, job.cursor);
       if (stopping() || !await allowed()) return;
       // Atomic page checkpoint: restart/retry never counts a partially saved page twice.

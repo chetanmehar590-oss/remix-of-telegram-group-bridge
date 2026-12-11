@@ -4,6 +4,7 @@ import { TelegramClient, Api } from 'teleproto';
 import { StringSession } from 'teleproto/sessions';
 import { ObjectId } from 'mongodb';
 import { encryptSession, decryptSession } from './session-crypto.mjs';
+import { DISCOVERY_SCHEMA, maskPhone } from './dialog-discovery-core.mjs';
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 export const binding = a => `account:${a.user_id}:${a.telegram_user_id}`;
 export const authFailure = e => /AUTH_KEY_UNREGISTERED|AUTH_KEY_INVALID|AUTH_KEY_DUPLICATED|SESSION_REVOKED|SESSION_EXPIRED|USER_DEACTIVATED/.test(e?.errorMessage ?? e?.message ?? '');
@@ -181,7 +182,7 @@ async function runJob(db, job, workerId, controller = new AbortController(), dep
         }
         const result = await accounts.updateOne({ _id: account._id, lease_owner: lease, connection_status: { $nin: ['revoking'] }, removed_at: { $exists: false } }, { $set: {
           telegram_user_id: telegramId, telegram_username: me.username ?? '', first_name: me.firstName ?? '', last_name: me.lastName ?? '', encrypted_session_reference: encrypted,
-          connection_status: 'connected', account_status: 'active', last_checked_at: new Date(), last_active_at: new Date(), last_error: '', updated_at: new Date(), discovery_requested_at: new Date(), discovery_registered: true,
+          connection_status: 'connected', account_status: 'active', last_checked_at: new Date(), last_active_at: new Date(), last_error: '', updated_at: new Date(), discovery_requested_at: new Date(), discovery_registered: true, discovery_schema: DISCOVERY_SCHEMA, ...(maskPhone(me.phone) ? { phone_masked: maskPhone(me.phone) } : {}),
         } }, { session });
         if (!result.matchedCount) throw new Error('Authorization cancelled');
         await db.collection('activity_logs').insertOne({ telegramId: job.actor_id, action: 'account:authorization:verified', meta: { accountId: job.account_id }, createdAt: new Date() }, { session });

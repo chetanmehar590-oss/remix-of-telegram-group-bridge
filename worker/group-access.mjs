@@ -34,9 +34,11 @@ export async function permittedChat(db, tg, userId, chatId, source = false) {
 // Catalogue visibility is not provider permission: MTProto checks run again in account-forwarding.
 export async function permittedAccountDialog(db, userId, chatId, accountId, source = false) {
   if (!await db.collection('users').findOne({ telegram_id: userId, account_status: 'active' })) return null;
-  const account = await db.collection('telegram_accounts').findOne({ _id: new ObjectId(accountId), user_id: userId, telegram_user_id: userId, connection_status: 'connected', enabled: true, owner_enabled: { $ne: false }, forwarding_enabled: true, owner_forwarding_enabled: { $ne: false }, removed_at: { $exists: false } });
+  // Accounts belong to the user record that connected them; every connected account of that user may scan and send.
+  const account = await db.collection('telegram_accounts').findOne({ _id: new ObjectId(accountId), user_id: userId, connection_status: 'connected', enabled: true, owner_enabled: { $ne: false }, forwarding_enabled: true, owner_forwarding_enabled: { $ne: false }, removed_at: { $exists: false } });
   if (!account) return null;
-  const dialog = await db.collection('telegram_account_dialogs').findOne({ account_id: accountId, user_id: userId, telegram_chat_id: chatId, access_status: 'accessible' });
+  // Destinations need the scanning account's verified Telegram send right; channels are never destinations.
+  const dialog = await db.collection('telegram_account_dialogs').findOne({ account_id: accountId, user_id: userId, telegram_chat_id: chatId, access_status: 'accessible', ...(source ? {} : { send_permission: 'allowed', type: { $in: ['group', 'supergroup'] } }) });
   if (!dialog) return null;
   const restriction = await db.collection('groups').findOne({ user_id: userId, telegram_chat_id: chatId });
   if (restriction && (!restriction.is_active || !restriction.access_enabled || restriction.user_removed || !(source ? restriction.permissions?.source : restriction.permissions?.forwarding && restriction.permissions?.target))) return null;

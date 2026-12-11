@@ -41,9 +41,9 @@ describe('protected forwarding API operations',()=>{
 });
 
 const discoveredRows = (ownerId = 123, linkedAccount = accountId) => [
- {_id:new ObjectId(id),account_id:linkedAccount,user_id:ownerId,telegram_chat_id:'-100111',access_status:'accessible'},
- {_id:new ObjectId(target),account_id:linkedAccount,user_id:ownerId,telegram_chat_id:'-100222',access_status:'accessible'},
- {_id:new ObjectId('d'.repeat(24)),account_id:linkedAccount,user_id:ownerId,telegram_chat_id:'-100333',access_status:'accessible'}
+ {_id:new ObjectId(id),account_id:linkedAccount,user_id:ownerId,telegram_chat_id:'-100111',access_status:'accessible',type:'supergroup',send_permission:'allowed'},
+ {_id:new ObjectId(target),account_id:linkedAccount,user_id:ownerId,telegram_chat_id:'-100222',access_status:'accessible',type:'supergroup',send_permission:'allowed'},
+ {_id:new ObjectId('d'.repeat(24)),account_id:linkedAccount,user_id:ownerId,telegram_chat_id:'-100333',access_status:'accessible',type:'supergroup',send_permission:'allowed'}
 ];
 describe('discovered forwarding destination contracts, not live Telegram',()=>{
  it('saves only selected destinations and the explicitly authorized account',async()=>{
@@ -59,8 +59,12 @@ describe('discovered forwarding destination contracts, not live Telegram',()=>{
  it('rejects groups from another user',async()=>{
   await expect(createForwardTask(database({dialogs:discoveredRows(456)}).db,actor,draft)).rejects.toMatchObject({status:403});
  });
- it('rejects a session whose actual Telegram identity differs from the opener',async()=>{
-  await expect(createForwardTask(database({dialogs:discoveredRows(),identity:456}).db,actor,draft)).rejects.toMatchObject({status:403});
+ it('accepts a second Telegram account connected by the same user',async()=>{
+  expect((await createForwardTask(database({dialogs:discoveredRows(),identity:456}).db,actor,draft)).targetIds).toEqual([target]);
+ });
+ it('rejects a target whose Telegram send permission is not verified',async()=>{
+  const rows=discoveredRows();const destination=rows[1];if(destination)destination['send_permission']='unverified';
+  await expect(createForwardTask(database({dialogs:rows}).db,actor,draft)).rejects.toMatchObject({status:403});
  });
  it('rejects a formerly visible destination',async()=>{
   const rows=discoveredRows();const destination=rows[1];if(destination)destination.access_status='no_longer_visible';

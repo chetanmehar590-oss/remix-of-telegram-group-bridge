@@ -28,7 +28,7 @@ export function canUseAccount(a: Record<string, unknown>, user: number, now = Da
 // Explicit allowlist: no session reference, auth challenge, phone or credentials ever leave the server.
 export function publicAccount(a: Record<string, unknown>) {
   return { id: String(a['_id']), user_id: Number(a['user_id']), telegram_user_id: a['telegram_user_id'] == null ? null : Number(a['telegram_user_id']),
-    telegram_username: String(a['telegram_username'] ?? ''), first_name: String(a['first_name'] ?? ''), last_name: String(a['last_name'] ?? ''), label: String(a['label'] ?? ''),
+    telegram_username: String(a['telegram_username'] ?? ''), first_name: String(a['first_name'] ?? ''), last_name: String(a['last_name'] ?? ''), label: String(a['label'] ?? ''), phone_masked: String(a['phone_masked'] ?? ''),
     account_status: String(a['account_status'] ?? 'inactive'), connection_status: String(a['connection_status'] ?? 'disconnected'), enabled: a['enabled'] === true && a['owner_enabled'] !== false, forwarding_enabled: a['forwarding_enabled'] === true && a['owner_forwarding_enabled'] !== false,
     assigned_user_id: a['assigned_user_id'] == null ? null : Number(a['assigned_user_id']), daily_limit: Number(a['daily_limit'] ?? 0), min_interval_ms: Number(a['min_interval_ms'] ?? 3000),
     last_active_at: a['last_active_at'] ?? null, last_checked_at: a['last_checked_at'] ?? null, created_at: a['created_at'] ?? null, updated_at: a['updated_at'] ?? null,

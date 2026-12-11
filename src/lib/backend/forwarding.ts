@@ -2,13 +2,13 @@ import { z } from 'zod';
 const id = z.string().regex(/^[a-f\d]{24}$/i);
 export const forwardingSettingsSchema = z.object({
  enabled: z.boolean().default(false), speed: z.number().finite().min(0.001).max(1).default(0.2), delay: z.number().int().min(1).max(86400).default(5), maxDelay: z.number().int().min(1).max(86400).default(86400),
- messageLimit: z.number().int().min(1).max(100).default(100), groupLimit: z.number().int().min(1).max(500).default(50), accountLimit: z.literal(1).default(1),
+ messageLimit: z.number().int().min(1).max(100).default(100), groupLimit: z.number().int().min(1).max(1000).default(50), accountLimit: z.literal(1).default(1),
  autoForward: z.boolean().default(false), media: z.boolean().default(true), skipDuplicates: z.literal(true).default(true), autoRetry: z.boolean().default(true), maxRetries: z.number().int().min(0).max(10).default(3), stopOnError: z.boolean().default(true),
 }).strict().refine(v => v.maxDelay >= v.delay, 'Maximum delay must not be below the minimum delay');
 export const safeForwardingDefaults = forwardingSettingsSchema.parse({});
 export type ForwardingSettings = z.infer<typeof forwardingSettingsSchema>;
 export const forwardingPrefs = z.object({ delay: z.number().int().min(1).max(86400).default(5), asCopy: z.boolean().default(false), media: z.boolean().default(true), stopOnError: z.boolean().default(true), randomDelay: z.boolean().default(false) }).strict();
-export const forwardCreate = z.object({ name: z.string().trim().min(1).max(80), user_id: z.number().int().positive().safe().optional(), sourceId: id.or(z.literal('')).default(''), targetIds: z.array(id).min(1).max(500).refine(v => new Set(v).size === v.length, 'Duplicate targets'), accountId: id,
+export const forwardCreate = z.object({ name: z.string().trim().min(1).max(80), user_id: z.number().int().positive().safe().optional(), sourceId: id.or(z.literal('')).default(''), targetIds: z.array(id).min(1).max(1000).refine(v => new Set(v).size === v.length, 'Duplicate targets'), accountId: id,
  messageType: z.enum(['Recent messages', 'Custom message']).default('Recent messages'), message: z.string().trim().max(4096).default(''), messageIds: z.array(z.number().int().positive().max(2147483647)).max(100).default([]), messageLimit: z.number().int().min(1).max(100).default(10),
  delay: z.number().int().min(1).max(86400).default(5), media: z.boolean().default(true), asCopy: z.boolean().default(false), randomDelay: z.boolean().default(false), automatic: z.boolean().default(false), intervalSec: z.number().int().min(60).max(86400).default(300),
  runAt: z.string().datetime().optional(), start: z.boolean().default(false), idempotencyKey: z.string().regex(/^[a-zA-Z0-9_-]{8,80}$/),

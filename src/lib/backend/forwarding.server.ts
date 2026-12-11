@@ -29,8 +29,12 @@ async function resources(db: Db, userId: number, task: Pick<ForwardCreate, 'acco
  const legacySource = noSource ? null : await db.collection('groups').findOne({ _id: oid(task.sourceId), ...base, 'permissions.source': true, 'bot_permissions.can_read': true });
  const legacyTargets = await db.collection('groups').find({ _id: { $in: task.targetIds.map(oid) }, ...base, 'permissions.forwarding': true, 'permissions.target': true, 'bot_permissions.can_send': true }).toArray();
  const dialogBase = { account_id: task.accountId, user_id: userId, access_status: 'accessible' };
- const ownIdentity = account['user_id'] === userId && account['telegram_user_id'] === userId;
- const discovered = ownIdentity ? await db.collection('telegram_account_dialogs').find({ ...dialogBase, _id: { $in: [...(noSource ? [] : [task.sourceId]), ...task.targetIds].map(oid) } }).toArray() : [];
+ // Discovered dialogs belong to accounts the user connected; targets also need the account's verified send right.
+ const ownAccount = account['user_id'] === userId;
+ const discovered = ownAccount ? [
+  ...(noSource ? [] : await db.collection('telegram_account_dialogs').find({ ...dialogBase, _id: oid(task.sourceId) }).toArray()),
+  ...await db.collection('telegram_account_dialogs').find({ ...dialogBase, type: { $in: ['group', 'supergroup'] }, send_permission: 'allowed', _id: { $in: task.targetIds.map(oid) } }).toArray(),
+ ] : [];
  // Existing Owner group restrictions always win over a visible dialog.
  const allowedDialogs: Document[] = [];
  for (const dialog of discovered) {
@@ -42,7 +46,8 @@ async function resources(db: Db, userId: number, task: Pick<ForwardCreate, 'acco
  const source = noSource ? null : legacySource ?? allowedDialogs.find(d => String(d['_id']) === task.sourceId);
  const targets = task.targetIds.map(id => legacyTargets.find(d => String(d['_id']) === id) ?? allowedDialogs.find(d => String(d['_id']) === id)).filter((d): d is Document => d !== undefined);
 
- if ((!noSource && !source) || targets.length !== task.targetIds.length) throw new HttpError(403, 'Source or target groups are not authorized');
+ if (!noSource && !source) throw new HttpError(403, 'Source group is not authorized for this Telegram account');
+ if (targets.length !== task.targetIds.length) throw new HttpError(403, `${task.targetIds.length - targets.length} selected group(s) are not verified sendable for this Telegram account; rescan and select again`);
  if (source && targets.some(g => g['telegram_chat_id'] === source['telegram_chat_id'])) throw new HttpError(400, 'Source cannot be a target');
  return { user, plan, settings, source, targets, account };
 }

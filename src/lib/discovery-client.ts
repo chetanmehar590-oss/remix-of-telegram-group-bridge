@@ -1,10 +1,7 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiFetch } from './api-client';
-import type { DiscoveryList, DiscoveredDialog } from './backend/dialog-discovery';
+import type { DiscoveryList } from './backend/dialog-discovery';
 
-export function accountDestinations(items: DiscoveredDialog[], accountId: string, sourceId = '') {
-  return items.filter(d => d.account_id === accountId && d.access_status === 'accessible' && d.id !== sourceId);
-}
 export async function fetchOwnDiscovery() {
   const first = await apiFetch<DiscoveryList>('/api/me/groups/discovery?limit=100');
   const items = [...first.items];
