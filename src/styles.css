@@ -233,3 +233,9 @@
 .theme-swatch { display: block; height: 30px; width: 100%; border-radius: 4px; }
 .theme-swatch-purple { background: oklch(.6 .23 300); }.theme-swatch-blue { background: oklch(.6 .19 250); }.theme-swatch-green { background: oklch(.65 .17 155); }.theme-swatch-gold { background: var(--gold); }.theme-swatch-pink { background: oklch(.65 .22 350); }
 @media (prefers-reduced-motion: reduce) { .mini-theme :is(button,a) { animation: none; transition: none; } }
+
+/* Touch screens: every tappable control gets at least a 40px target without changing desktop layout. */
+@media (pointer: coarse) {
+  button, [role="button"], select, summary { min-height: 2.5rem; min-width: 2.5rem; }
+  input[type="checkbox"], input[type="radio"] { min-width: 1.25rem; min-height: 1.25rem; }
+}

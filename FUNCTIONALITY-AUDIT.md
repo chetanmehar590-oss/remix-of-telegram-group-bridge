@@ -29,3 +29,10 @@ Accounts (QR/phone login jobs, refresh, revoke, remove), group discovery & Sync 
 - Integrations page: preview only (no server storage by design; API keys stay server secrets).
 - /users admin page: labeled demo records by design.
 - Owner must set a daily sending limit > 0 per account, otherwise Start is blocked (shown as a reason).
+
+## Update — forwarding and mobile pass (11 Dec 2026, 15:50 UTC)
+- Forwarding path traced from code: Start → POST /api/me/forwarding (task saved in forwarding_tasks with status queued) → Worker claims it with a lease → prepares one queue job per selected group → sends with the selected account (SendMessage for typed text, ForwardMessages for source messages) → counts sent only on Telegram's message-ID acknowledgement → status/counts in Forwarding Tasks & History.
+- Fixed: in a long run where sends kept failing, the account could be marked "session check is stale" after 15 minutes and every remaining group failed. The Worker now refreshes the check from the live Telegram identity check done before each send.
+- Fixed: on phones, all buttons, dropdowns and menus now have at least a 40px tap target (layout unchanged on desktop).
+- Automated: all worker tests pass; preview build OK; mobile touch check of the Forward screen passed.
+- Still NOT tested live: real Telegram delivery to a group. No Telegram account session, test group, MongoDB or Koyeb access is available here.

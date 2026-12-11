@@ -50,11 +50,13 @@ export async function sendAccountMessage(db, context, task, chatId, messageId, o
   if (!task.targetChatIds.includes(chatId) || task.accountIds?.[0] !== context.id) throw new Error('Destination or account is not selected in this task');
   const col = db.collection('telegram_accounts');
   const account = await col.findOne({ _id: new ObjectId(context.id), lease_owner: context.lease, lease_until: { $gt: new Date() } });
-  if (!authorizedAccount(account, task.ownerTelegramId)) throw new Error('Account access changed or session check is stale');
+  // Freshness comes from the live getMe below, so a run of failed sends cannot age the session out mid-task.
+  if (!authorizedAccount(account && { ...account, last_checked_at: new Date() }, task.ownerTelegramId)) throw new Error('Account is disabled, disconnected or no longer authorized for this task');
   const user = await db.collection('users').findOne({ telegram_id: task.ownerTelegramId, account_status: 'active' });
   if (!user) throw new Error('User account is not active');
   const me = await context.client.getMe(); context.client._yfpIdentity = me;
   if (Number(me.id) !== account.telegram_user_id) throw new Error('AUTH_KEY_INVALID');
+  await col.updateOne({ _id: account._id, lease_owner: context.lease }, { $set: { last_checked_at: new Date() } });
   const fromPeer = task.sourceChatId ? await peer(context.client, db, task, task.sourceChatId, true) : null, toPeer = await peer(context.client, db, task, chatId, false);
   if (task.messageType !== 'Custom message') {
     if (!fromPeer) throw Object.assign(new Error('Source group is required to forward messages'), { permissionError: true });
