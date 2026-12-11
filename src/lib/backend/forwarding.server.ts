@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { HttpError, requireActiveUser } from './http.server';
 import { oid } from './crud.server';
 import { forwardingTaskDecision, loadSettings } from './app-config.server';
-import { canUseAccount } from './accounts';
+import { accountBlockReason } from './accounts';
 import { forwardCreate, forwardingSettingsSchema, forwardingPrefs, safeForwardingDefaults, forwardAction, forwardScope, nextTaskStatus, publicTask, type ForwardCreate } from './forwarding';
 type Actor = { tgId: number; isOwner: boolean };
 async function transaction<T>(db: Db, fn: (session: import('mongodb').ClientSession) => Promise<T>) { const session = db.client.startSession(); try { const result = await session.withTransaction(() => fn(session)); if (result === undefined) throw new HttpError(500, 'Operation was not committed'); return result; } finally { await session.endSession(); } }
@@ -20,8 +20,10 @@ async function resources(db: Db, userId: number, task: Pick<ForwardCreate, 'acco
  if (task.media && !settings.media) throw new HttpError(409, 'Media forwarding is disabled');
  if (task.automatic && (!settings.autoForward || !plan['features']?.includes('Scheduler / Auto Forward'))) throw new HttpError(409, 'Automatic forwarding is unavailable');
  const account = await db.collection('telegram_accounts').findOne({ _id: oid(task.accountId), removed_at: { $exists: false } });
- if (!account || !canUseAccount(account, userId)) throw new HttpError(403, 'Select an authorized, enabled account with a fresh Telegram session check');
- if (starting && Number(account['daily_limit'] ?? 0) <= 0) throw new HttpError(409, 'The Owner must set a positive account sending limit');
+ if (!account) throw new HttpError(404, 'Selected Telegram account was not found; choose it again');
+ const blocked = accountBlockReason(account, userId, { requireFresh: false });
+ if (blocked) throw new HttpError(403, blocked);
+ if (starting && Number(account['daily_limit'] ?? 0) <= 0) throw new HttpError(409, 'The Owner must set a daily sending limit above 0 for this Telegram account (Owner Panel → Accounts)');
  const base = { user_id: userId, is_active: true, access_enabled: true, user_removed: { $ne: true }, connection_status: 'verified' };
  const noSource = !task.sourceId;
  const legacySource = noSource ? null : await db.collection('groups').findOne({ _id: oid(task.sourceId), ...base, 'permissions.source': true, 'bot_permissions.can_read': true });

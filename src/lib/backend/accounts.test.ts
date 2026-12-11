@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { accountCreate, accountUpdate, accountScope, publicAccount, canUseAccount, accountBulk } from './accounts';
+import { accountCreate, accountUpdate, accountScope, publicAccount, canUseAccount, accountBulk, accountBlockReason } from './accounts';
 import { readableCollection, writableCollection } from './crud.server';
 import { encryptSession, decryptSession } from '../../../worker/session-crypto.mjs';
 // Synthetic cryptographic fixtures exist only in tests, never as configured credentials.
@@ -19,4 +19,11 @@ describe('Telegram account rules', () => {
  it('blocks unvalidated generic task creation', () => { expect(() => writableCollection('forwarding_tasks')).toThrow(); });
  it('encrypts sessions with unique nonces and round trips only with the correct binding', async () => { const one = await encryptSession('session-fixture', key, 'account:123:456'), two = await encryptSession('session-fixture', key, 'account:123:456'); expect(one).not.toEqual(two); expect(one).not.toContain('session-fixture'); expect(await decryptSession(one, key, 'account:123:456')).toBe('session-fixture'); await expect(decryptSession(one, key, 'account:789:456')).rejects.toThrow(); });
  it('rejects wrong encryption keys and tampered ciphertext', async () => { const cipher = await encryptSession('fixture', key, 'bound'); await expect(decryptSession(cipher, btoa('y'.repeat(32)), 'bound')).rejects.toThrow(); await expect(decryptSession(cipher.slice(0, -8)+'AAAAAAAA', key, 'bound')).rejects.toThrow(); await expect(encryptSession('fixture', btoa('short'), 'bound')).rejects.toThrow(); });
+});
+describe('accountBlockReason', () => {
+  const ok = { user_id: 1, enabled: true, forwarding_enabled: true, connection_status: 'connected', account_status: 'active', last_checked_at: new Date(Date.now() - 60 * 60_000) };
+  it('lets an old but connected session start a task; the worker re-checks it live', () => { expect(accountBlockReason(ok, 1, { requireFresh: false })).toBe(''); expect(canUseAccount(ok, 1)).toBe(false); });
+  it('names forwarding switched off', () => { expect(accountBlockReason({ ...ok, forwarding_enabled: false }, 1, { requireFresh: false })).toBe('Forwarding is off for this Telegram account; turn it on'); });
+  it('names a disconnected account', () => { expect(accountBlockReason({ ...ok, connection_status: 'expired' }, 1, { requireFresh: false })).toMatch(/disconnected/); });
+  it('still refuses another user', () => { expect(accountBlockReason(ok, 2, { requireFresh: false })).toMatch(/not authorized/); });
 });

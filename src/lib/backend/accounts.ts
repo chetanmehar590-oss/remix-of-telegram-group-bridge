@@ -9,10 +9,21 @@ export const accountQuery = z.object({ q: z.string().trim().max(100).default('')
 export function accountScope(actor: { tgId: number; isOwner: boolean }, manage = false) {
   return actor.isOwner ? {} : manage ? { user_id: actor.tgId } : { $or: [{ user_id: actor.tgId }, { assigned_user_id: actor.tgId, authorized_user_ids: actor.tgId }] };
 }
-export function canUseAccount(a: Record<string, unknown>, user: number, now = Date.now()) {
+// Exact reason an account cannot start forwarding, or '' when it can. Task creation skips the
+// freshness check because the worker opens the live Telegram session (getMe) before every task.
+export function accountBlockReason(a: Record<string, unknown>, user: number, { requireFresh = true, now = Date.now() } = {}) {
   const assigned = a['assigned_user_id'] === user && Array.isArray(a['authorized_user_ids']) && a['authorized_user_ids'].includes(user);
-  return (a['user_id'] === user || assigned) && a['enabled'] === true && a['owner_enabled'] !== false && a['forwarding_enabled'] === true && a['owner_forwarding_enabled'] !== false && a['connection_status'] === 'connected' && a['account_status'] === 'active' &&
-    new Date(String(a['last_checked_at'] ?? '')).getTime() > now - 15 * 60_000;
+  if (a['user_id'] !== user && !assigned) return 'This Telegram account is not authorized for you';
+  if (a['connection_status'] !== 'connected' || a['account_status'] !== 'active') return 'This Telegram account is disconnected; log in again in Accounts';
+  if (a['owner_enabled'] === false) return 'The Owner disabled this Telegram account';
+  if (a['enabled'] !== true) return 'This Telegram account is disabled; enable it in Accounts';
+  if (a['owner_forwarding_enabled'] === false) return 'The Owner turned off forwarding for this Telegram account';
+  if (a['forwarding_enabled'] !== true) return 'Forwarding is off for this Telegram account; turn it on';
+  if (requireFresh && !(new Date(String(a['last_checked_at'] ?? '')).getTime() > now - 15 * 60_000)) return 'Telegram session check is older than 15 minutes; refresh the account';
+  return '';
+}
+export function canUseAccount(a: Record<string, unknown>, user: number, now = Date.now()) {
+  return accountBlockReason(a, user, { now }) === '';
 }
 // Explicit allowlist: no session reference, auth challenge, phone or credentials ever leave the server.
 export function publicAccount(a: Record<string, unknown>) {
