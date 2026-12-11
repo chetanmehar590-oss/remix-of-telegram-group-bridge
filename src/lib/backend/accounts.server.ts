@@ -1,6 +1,6 @@
 import { ObjectId, type Db, type Document, type Filter } from 'mongodb';
 import { z } from 'zod';
-import { accountCreate, accountUpdate, accountAction, accountJobInput, accountBulk, accountQuery, accountScope, publicAccount, canUseAccount } from './accounts';
+import { accountCreate, accountUpdate, accountAction, accountJobInput, accountBulk, accountQuery, accountScope, publicAccount, accountBlockReason } from './accounts';
 import { HttpError, requireActiveUser } from './http.server';
 import { logActivity } from './mongo.server';
 import { loadSettings } from './app-config.server';
@@ -148,7 +148,8 @@ export async function assignTaskAccount(db: Db, actor: Actor, taskId: string, in
   if (!task) throw new HttpError(404, 'An editable task owned by you was not found');
   if (task['schemaVersion'] === 2 && (task['prepared'] === true || await db.collection('forwarding_queue').countDocuments({ taskId: String(task._id) }))) throw new HttpError(409, 'Account identity is fixed once a task is prepared; create a new task to change sender');
   const account = await owned(db, actor, account_id);
-  if (!canUseAccount(account, actor.tgId)) throw new HttpError(409, 'Account is not available for forwarding; refresh its session and permissions');
+  const blocked = accountBlockReason(account, actor.tgId, { requireFresh: false }); // the worker re-checks the live session before sending
+  if (blocked) throw new HttpError(409, blocked);
   if (account['lease_until'] && new Date(account['lease_until']).getTime() > Date.now()) throw new HttpError(409, 'Account is in use by another task');
   const result = await db.collection('forwarding_tasks').updateOne({ _id: task._id, status: task['status'] }, { $set: { accountIds: [account_id], updatedAt: new Date() } });
   if (!result.matchedCount) throw new HttpError(409, 'Task changed; refresh and retry');

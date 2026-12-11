@@ -16,8 +16,7 @@ import { useAppSettings, effectiveLimits } from "@/lib/app-settings-store";
 import { usePlans } from "@/lib/plan-store";
 import { MiniAppContent, MiniTemplatePicker } from "@/components/MiniAppContent";
 import { useForwardingApi, blankForwardDraft } from '@/lib/forwarding-client';
-import { useAccountsApi } from '@/lib/accounts-client';
-import { accountBlockReason } from '@/lib/backend/accounts';
+import { useAccountsApi, accountForwardReason } from '@/lib/accounts-client';
 import { useMe } from '@/lib/api-client';
 import { accountDestinations, useOwnDiscovery } from '@/lib/discovery-client';
 import { ForwardTaskControls } from '@/components/ForwardTaskControls';
@@ -57,7 +56,7 @@ function Index() {
   const accounts = accountApi.accounts.filter(a => a.enabled && a.verified && discovery.query.data?.accounts.some(d => d.account_id === a.id));
   const syncStatus = discovery.query.data?.accounts.find(a => a.account_id === draft.accountId);
   const chosenAccount = accountApi.accounts.find(a => a.id === draft.accountId);
-  const accountWhy = !chosenAccount ? '' : accountBlockReason(chosenAccount.record, chosenAccount.record.user_id, { requireFresh: false }) || (chosenAccount.record.daily_limit <= 0 ? 'The Owner must set a daily sending limit above 0 for this Telegram account (Owner Panel → Accounts)' : '');
+  const accountWhy = chosenAccount ? accountForwardReason(chosenAccount) : '';
   const canTurnOnForwarding = chosenAccount !== undefined && accountWhy === 'Forwarding is off for this Telegram account; turn it on';
   const [turningOn, setTurningOn] = useState(false);
   const turnOnForwarding = async () => { if (!chosenAccount) return; setTurningOn(true); try { await accountApi.patch([chosenAccount.id], { forwarding_enabled: true }); setNotice('Forwarding turned on for this account'); } catch (e) { setNotice(e instanceof Error ? e.message : 'Could not turn on forwarding'); } finally { setTurningOn(false); } };

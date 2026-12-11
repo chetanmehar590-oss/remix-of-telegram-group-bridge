@@ -1,13 +1,15 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiFetch } from './api-client';
-import { type AccountRecord, canUseAccount } from './backend/accounts';
+import { type AccountRecord, accountBlockReason } from './backend/accounts';
 import Papa from 'papaparse';
 export type AccountDraft = { identifier: string; name: string; userId: string; planId: string; enabled: boolean; forwarding: boolean; autoReconnect: boolean; dailyLimit: number; minInterval: number };
 export type AccountView = AccountDraft & { id: string; login: string; session: string; verified: boolean; usage: 'Idle' | 'In Use'; forwarded: number; lastCheck: string; record: AccountRecord };
 export type AccountEvent = { id: string; accountId: string; name: string; time: string; event: string };
 export type AccountJob = { job_id: string; status: string; qr_url: string | null; qr_expires_at: string | null; error: string; expires_at: string };
 export function accountStatus(a: AccountView) { return !a.enabled ? 'Disabled' : a.record.connection_status === 'connected' ? 'Active' : ['revoked', 'expired', 'disconnected', 'revoking'].includes(a.record.connection_status) ? 'Expired' : 'Unverified'; }
-export function accountCanForward(a: AccountView) { return canUseAccount(a.record, a.record.user_id); }
+/** Exact reason this account cannot start forwarding, or '' when it can (the worker re-checks the live session). */
+export function accountForwardReason(a: AccountView) { return accountBlockReason(a.record, a.record.user_id, { requireFresh: false }) || (a.record.daily_limit <= 0 ? 'The Owner must set a daily sending limit above 0 for this Telegram account (Owner Panel → Accounts)' : ''); }
+export function accountCanForward(a: AccountView) { return accountForwardReason(a) === ''; }
 function view(a: AccountRecord): AccountView { return { id: a.id, identifier: a.telegram_username ? `@${a.telegram_username}` : a.telegram_user_id ? String(a.telegram_user_id) : 'Not authorized', name: a.label || `${a.first_name} ${a.last_name}`.trim(), userId: String(a.assigned_user_id ?? a.user_id), planId: '', enabled: a.enabled, forwarding: a.forwarding_enabled, autoReconnect: false, dailyLimit: a.daily_limit, minInterval: a.min_interval_ms, login: a.connection_status === 'connected' ? 'Logged in' : 'Logged out', session: a.connection_status, verified: a.connection_status === 'connected', usage: a.in_use ? 'In Use' : 'Idle', forwarded: a.forwarded, lastCheck: a.last_checked_at ? String(a.last_checked_at) : '', record: a }; }
 export function useAccountsApi(admin = false) {
  const qc = useQueryClient(), base = `/api/${admin ? 'admin' : 'me'}/accounts`;

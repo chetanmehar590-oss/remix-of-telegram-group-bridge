@@ -7,7 +7,7 @@ import { AppMenu } from "@/components/AppMenu";
 import { Button } from '@/components/ui/button';
 import { useForwardingApi, blankForwardDraft } from '@/lib/forwarding-client';
 import { useGroupState, forwardingGroups, sourceGroups } from '@/lib/group-store';
-import { useAccountsApi } from '@/lib/accounts-client';
+import { useAccountsApi, accountForwardReason } from '@/lib/accounts-client';
 import { useMe } from '@/lib/api-client';
 import { ForwardTaskControls } from '@/components/ForwardTaskControls';
 
@@ -44,9 +44,10 @@ const TABS = [{ k: "Forward Settings", I: Settings }, { k: "Speed Control", I: R
 function SettingsPage() {
   const [tab, setTab] = useState("Forward Settings");
   const api = useForwardingApi(), accountApi = useAccountsApi(), groupState = useGroupState(), me = useMe();
-  const accounts = accountApi.accounts.filter(a => a.enabled && a.forwarding && a.verified);
+  const accounts = accountApi.accounts.filter(a => a.enabled && a.verified);
   const sources = sourceGroups(groupState.groups), targets = forwardingGroups(groupState.groups);
   const [draft, setDraft] = useState(blankForwardDraft);
+  const chosen = accounts.find(a => a.id === draft.accountId); const accountWhy = chosen ? accountForwardReason(chosen) : '';
   const initialized = useRef(false);
   useEffect(() => { const data = api.query.data; if (data && !initialized.current) { setSpeed(data.preferences.delay); setT(prev => ({ ...prev, 'Forward as Copy (Not as Forwarded)': data.preferences.asCopy, 'Preserve Media (Photo/Video/File)': data.preferences.media, 'Stop on Permanent Error': data.preferences.stopOnError, 'Random Extra Delay (0–5 Seconds)': data.preferences.randomDelay })); initialized.current = true; } }, [api.query.data]);
   const [mode, setMode] = useState('Custom Mode');
@@ -79,7 +80,7 @@ function SettingsPage() {
         </div>
 
         <section className="grid grid-cols-4 gap-2">
-          {[{ v: api.query.isSuccess ? `${Math.max(speed,api.settings.delay)}s` : "—", l: "Min Delay", I: Zap, c: "stat-purple" }, { v: accountApi.query.isSuccess ? String(accounts.length) : "—", l: "Active Accounts", I: Layers, c: "stat-blue" }, { v: groupState.loading || groupState.error ? "—" : String(targets.length), l: "Target Groups", I: Users, c: "stat-green" }, { v: api.query.isSuccess ? String(api.query.data?.stats["sent"] ?? 0) : "—", l: "Acknowledged", I: Send, c: "stat-purple" }].map(({ v, l, I, c }) => (
+          {[{ v: api.query.isSuccess ? `${Math.max(speed,api.settings.delay)}s` : "—", l: "Min Delay", I: Zap, c: "stat-purple" }, { v: accountApi.query.isSuccess ? String(accounts.filter(a => a.forwarding).length) : "—", l: "Active Accounts", I: Layers, c: "stat-blue" }, { v: groupState.loading || groupState.error ? "—" : String(targets.length), l: "Target Groups", I: Users, c: "stat-green" }, { v: api.query.isSuccess ? String(api.query.data?.stats["sent"] ?? 0) : "—", l: "Acknowledged", I: Send, c: "stat-purple" }].map(({ v, l, I, c }) => (
             <div key={l} className={`${c} flex items-center gap-1.5 rounded-xl border p-2`}><I className="size-5 shrink-0" /><div className="min-w-0"><p className="truncate text-xs font-bold">{v}</p><p className="truncate text-[9px] text-muted-foreground">{l}</p></div></div>
           ))}
         </section>
@@ -139,6 +140,7 @@ function SettingsPage() {
           <label className="block text-xs">Task Name<input aria-label="Forwarding task name" className="mt-1 w-full rounded-md border border-border bg-input p-2 text-sm" value={draft.name} onChange={e => setDraft({ ...draft, name: e.target.value })} maxLength={80} /></label>
           <label className="block text-xs">Source Group<select aria-label="Source group" className="mt-1 w-full rounded-md border border-border bg-input p-2 text-sm" value={draft.sourceId} onChange={e => setDraft({ ...draft, sourceId: e.target.value, targetIds: draft.targetIds.filter(id => id !== e.target.value) })}><option value="">Select source</option>{sources.map(g => <option key={g.id} value={g.id}>{g.name}</option>)}</select></label>
           <label className="block text-xs">Authorized Account<select aria-label="Authorized forwarding account" className="mt-1 w-full rounded-md border border-border bg-input p-2 text-sm" value={draft.accountId} onChange={e => setDraft({ ...draft, accountId: e.target.value })}><option value="">Select account</option>{accounts.map(a => <option key={a.id} value={a.id}>{a.name} · {a.identifier}</option>)}</select></label>
+          {accountWhy && <p role="status" className="text-xs text-destructive">{accountWhy}{accountWhy === 'Forwarding is off for this Telegram account; turn it on' && chosen && <Button type="button" variant="outline" size="sm" className="ml-2" onClick={() => run(async () => { await accountApi.patch([chosen.id], { forwarding_enabled: true }); setNotice('Forwarding turned on for this account'); })}>Turn on</Button>}</p>}
           <fieldset className="space-y-2"><legend className={`text-xs ${draft.targetIds.length > Math.min(500, api.settings.groupLimit) ? "text-destructive" : ""}`}>Target Groups ({draft.targetIds.length} · max {Math.min(500, api.settings.groupLimit)} per task)</legend><div className="max-h-40 space-y-2 overflow-y-auto border-y border-border py-2">{targets.filter(g => g.id !== draft.sourceId).map(g => <label key={g.id} className="flex items-center gap-2 text-xs"><input aria-label={`Target ${g.name}`} type="checkbox" checked={draft.targetIds.includes(g.id)} onChange={e => setDraft({ ...draft, targetIds: e.target.checked ? [...draft.targetIds,g.id] : draft.targetIds.filter(id => id !== g.id) })} />{g.name}</label>)}</div></fieldset>
           <select aria-label="Message type" className="w-full rounded-md border border-border bg-input p-2 text-sm" value={draft.messageType} onChange={e => setDraft({ ...draft, messageType: e.target.value === 'Custom message' ? 'Custom message' : 'Recent messages' })}><option>Recent messages</option><option>Custom message</option></select>
           {draft.messageType === 'Custom message' ? <textarea aria-label="Forwarding text message" maxLength={4096} rows={3} value={draft.message} onChange={e => setDraft({ ...draft, message: e.target.value })} className="w-full rounded-md border border-border bg-input p-2 text-sm" /> : <input aria-label="Source message IDs" placeholder="Source message IDs, e.g. 101, 102 (optional)" value={draft.messageIds} onChange={e => setDraft({ ...draft, messageIds: e.target.value })} className="w-full rounded-md border border-border bg-input p-2 text-sm" />}
