@@ -2,6 +2,7 @@ import { Api, utils } from 'teleproto';
 import bigInt from 'big-integer';
 import { createHash } from 'node:crypto';
 import { acknowledgementIds } from './forwarding-core.mjs';
+import { permittedAccountDialog } from './group-access.mjs';
 import { ObjectId } from 'mongodb';
 import { authorizedAccount, leaseAccount, releaseAccount, openAccount, failAccount, authFailure } from './account-runtime.mjs';
 export function messageRandomId(taskId, chatId, messageId) {
@@ -19,26 +20,34 @@ export async function taskAccount(db, task, workerId) {
   try { const client = await openAccount(account); const invoke = client.invoke.bind(client); client.invoke = (request, dcId, options = {}) => invoke(request, dcId, { timeout: 30000, maxRetryCount: 0, ...options }); await db.collection('telegram_accounts').updateOne({ _id: account._id, lease_owner: lease }, { $set: { last_checked_at: new Date() } }); return { id, lease, account, client, async close() { await client.disconnect().catch(() => {}); await releaseAccount(db, id, lease); } }; }
   catch (e) { await failAccount(db, account, e); await releaseAccount(db, id, lease); throw e; }
 }
-async function peer(client, db, task, chatId, source) {
-  const group = await db.collection('groups').findOne({ user_id: task.ownerTelegramId, telegram_chat_id: chatId });
+export async function peer(client, db, task, chatId, source) {
+  const accountId = task.accountIds?.[0];
+  const dialog = accountId ? await db.collection('telegram_account_dialogs').findOne({ account_id: accountId, user_id: task.ownerTelegramId, telegram_chat_id: chatId }) : null;
+  if (dialog && !await permittedAccountDialog(db, task.ownerTelegramId, chatId, accountId, source)) throw new Error('Discovered group access changed');
+  const group = dialog ?? await db.collection('groups').findOne({ user_id: task.ownerTelegramId, telegram_chat_id: chatId });
   if (!group) throw new Error('Group access unavailable');
   let entity;
-  try { entity = await client.getEntity(group.username ? `@${group.username.replace(/^@/, '')}` : bigInt(chatId)); }
-  catch (error) { if (error.seconds || authFailure(error)) throw error; await client.getDialogs({ limit: 200 }); entity = await client.getEntity(bigInt(chatId)); }
+  const saved = dialog?.input_peer;
+  const savedPeer = saved?.kind === 'channel' ? new Api.InputPeerChannel({ channelId: bigInt(saved.id), accessHash: bigInt(saved.hash) }) : saved?.kind === 'chat' ? new Api.InputPeerChat({ chatId: bigInt(saved.id) }) : null;
+  try { entity = await client.getEntity(savedPeer ?? (group.username ? `@${group.username.replace(/^@/, '')}` : bigInt(chatId))); }
+  catch (error) { if (error.seconds || authFailure(error)) throw error; if (dialog) throw new Error('Sync this Telegram account again to refresh its chat access'); await client.getDialogs({ limit: 200 }); entity = await client.getEntity(bigInt(chatId)); }
   if (utils.getPeerId(entity).toString() !== chatId || (source && entity.noforwards)) throw new Error('Telegram chat identity or protected-content access denied');
   if (entity.className === 'Channel') {
     const { participant } = await client.getParticipant(entity, 'me');
-    if (!['ChannelParticipantCreator', 'ChannelParticipantAdmin'].includes(participant.className)) throw new Error('Connected account must administer this chat');
+    if (dialog && (entity.left || participant.className === 'ChannelParticipantLeft' || participant.className === 'ChannelParticipantBanned' && (participant.left || participant.bannedRights?.viewMessages || !source && participant.bannedRights?.sendMessages))) throw new Error('Connected account cannot access or send to this chat');
+    if (dialog && !source && !['ChannelParticipantCreator', 'ChannelParticipantAdmin'].includes(participant.className) && entity.defaultBannedRights?.sendMessages) throw new Error('Connected account cannot send to this chat');
+    if (!dialog && !['ChannelParticipantCreator', 'ChannelParticipantAdmin'].includes(participant.className)) throw new Error('Connected account must administer this chat');
     if (!source && entity.broadcast && participant.className !== 'ChannelParticipantCreator' && !participant.adminRights?.postMessages) throw new Error('Account cannot post in this channel');
   } else if (entity.className === 'Chat') {
     const full = await client.invoke(new Api.messages.GetFullChat({ chatId: entity.id }));
     const member = full.fullChat.participants?.participants?.find(p => Number(p.userId) === Number(client._yfpIdentity?.id));
-    if (!member || !['ChatParticipantCreator', 'ChatParticipantAdmin'].includes(member.className)) throw new Error('Connected account must administer this group');
+    if (!member || (!dialog && !['ChatParticipantCreator', 'ChatParticipantAdmin'].includes(member.className)) || (dialog && (entity.left || entity.deactivated || !source && !['ChatParticipantCreator', 'ChatParticipantAdmin'].includes(member.className) && entity.defaultBannedRights?.sendMessages))) throw new Error('Connected account must administer this group');
   } else throw new Error('Only verified groups and channels are permitted');
   return client.getInputEntity(entity);
 }
 // The client is checked immediately before sending; no browser identity is trusted.
 export async function sendAccountMessage(db, context, task, chatId, messageId, options = {}) {
+  if (!task.targetChatIds.includes(chatId) || task.accountIds?.[0] !== context.id) throw new Error('Destination or account is not selected in this task');
   const col = db.collection('telegram_accounts');
   const account = await col.findOne({ _id: new ObjectId(context.id), lease_owner: context.lease, lease_until: { $gt: new Date() } });
   if (!authorizedAccount(account, task.ownerTelegramId)) throw new Error('Account access changed or session check is stale');
@@ -69,6 +78,10 @@ export async function sendAccountMessage(db, context, task, chatId, messageId, o
   const freshTask = await db.collection('forwarding_tasks').findOne({ _id: task._id, status: 'running' });
   const freshAccount = await col.findOne({ _id: account._id, lease_owner: context.lease, enabled: true, forwarding_enabled: true, connection_status: 'connected' });
   if (!freshTask || !authorizedAccount(freshAccount, task.ownerTelegramId)) throw new Error('Task or account access changed');
+  for (const [id, source] of [[task.sourceChatId, true], [chatId, false]]) {
+    const dialog = await db.collection('telegram_account_dialogs').findOne({ account_id: context.id, user_id: task.ownerTelegramId, telegram_chat_id: id });
+    if (dialog && !await permittedAccountDialog(db, task.ownerTelegramId, id, context.id, source)) throw new Error('Discovered group access changed before submission');
+  }
   await options.beforeSubmit?.();
   const randomId = messageRandomId(String(task._id), chatId, task.messageType === 'Custom message' ? 0 : messageId);
   const response = await context.client.invoke(task.messageType === 'Custom message' ? new Api.messages.SendMessage({ peer: toPeer, message: task.customText, randomId, noWebpage: true }) : new Api.messages.ForwardMessages({ fromPeer, toPeer, id: [messageId], randomId: [randomId], dropAuthor: Boolean(task.asCopy) }));

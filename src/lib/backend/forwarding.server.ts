@@ -23,8 +23,22 @@ async function resources(db: Db, userId: number, task: Pick<ForwardCreate, 'acco
  if (!account || !canUseAccount(account, userId)) throw new HttpError(403, 'Select an authorized, enabled account with a fresh Telegram session check');
  if (starting && Number(account['daily_limit'] ?? 0) <= 0) throw new HttpError(409, 'The Owner must set a positive account sending limit');
  const base = { user_id: userId, is_active: true, access_enabled: true, user_removed: { $ne: true }, connection_status: 'verified' };
- const source = await db.collection('groups').findOne({ _id: oid(task.sourceId), ...base, 'permissions.source': true, 'bot_permissions.can_read': true });
- const targets = await db.collection('groups').find({ _id: { $in: task.targetIds.map(oid) }, ...base, 'permissions.forwarding': true, 'permissions.target': true, 'bot_permissions.can_send': true }).toArray();
+ const legacySource = await db.collection('groups').findOne({ _id: oid(task.sourceId), ...base, 'permissions.source': true, 'bot_permissions.can_read': true });
+ const legacyTargets = await db.collection('groups').find({ _id: { $in: task.targetIds.map(oid) }, ...base, 'permissions.forwarding': true, 'permissions.target': true, 'bot_permissions.can_send': true }).toArray();
+ const dialogBase = { account_id: task.accountId, user_id: userId, access_status: 'accessible' };
+ const ownIdentity = account['user_id'] === userId && account['telegram_user_id'] === userId;
+ const discovered = ownIdentity ? await db.collection('telegram_account_dialogs').find({ ...dialogBase, _id: { $in: [task.sourceId, ...task.targetIds].map(oid) } }).toArray() : [];
+ // Existing Owner group restrictions always win over a visible dialog.
+ const allowedDialogs: Document[] = [];
+ for (const dialog of discovered) {
+  const restriction = await db.collection('groups').findOne({ user_id: userId, telegram_chat_id: dialog['telegram_chat_id'] });
+  const sourceRole = String(dialog['_id']) === task.sourceId;
+  if (restriction && (!restriction['is_active'] || !restriction['access_enabled'] || restriction['user_removed'] || !(sourceRole ? restriction['permissions']?.source : restriction['permissions']?.forwarding && restriction['permissions']?.target))) continue;
+  allowedDialogs.push(dialog);
+ }
+ const source = legacySource ?? allowedDialogs.find(d => String(d['_id']) === task.sourceId);
+ const targets = task.targetIds.map(id => legacyTargets.find(d => String(d['_id']) === id) ?? allowedDialogs.find(d => String(d['_id']) === id)).filter((d): d is Document => d !== undefined);
+
  if (!source || targets.length !== task.targetIds.length) throw new HttpError(403, 'Source or target groups are not authorized');
  if (targets.some(g => g['telegram_chat_id'] === source['telegram_chat_id'])) throw new HttpError(400, 'Source cannot be a target');
  return { user, plan, settings, source, targets, account };

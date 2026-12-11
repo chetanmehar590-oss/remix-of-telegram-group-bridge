@@ -1,3 +1,4 @@
+import { Link } from '@tanstack/react-router';
 import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { RefreshCw, ChevronLeft, ChevronRight } from 'lucide-react';
@@ -39,7 +40,7 @@ export function DialogDiscovery({ owner = false }: { owner?: boolean }) {
       <p className="text-muted-foreground">Last sync: {a.last_synced_at ? new Date(a.last_synced_at).toLocaleString() : 'Never'}{a.next_sync_at && ` · Next: ${new Date(a.next_sync_at).toLocaleString()}`}</p>
       {a.error && <p className="break-words text-destructive">{a.error}{a.status === 'retry' && a.next_attempt_at && ` · Retry: ${new Date(a.next_attempt_at).toLocaleString()}`}</p>}
     </div>)}
-    {data && !data.accounts.length && <p className="text-sm text-muted-foreground">No Telegram accounts connected</p>}
+    {data && (!data.accounts.length || !data.accounts.some(a => a.connection_status === 'connected')) && <p className="text-sm text-muted-foreground">Connect the same Telegram account you used to open this Mini App before scanning. <Link to="/accounts" className="text-primary underline">Connect Telegram account</Link></p>}
     <div className="divide-y divide-border">{data?.items.map(d => <div key={d.id} className="min-w-0 py-2 text-xs">
       <p className="break-words text-sm font-semibold">{d.title}</p>
       <p className="break-words text-muted-foreground">{d.username ? `@${d.username} · ` : ''}{d.telegram_chat_id} · {d.type} · {d.access_status.replaceAll('_', ' ')}</p>

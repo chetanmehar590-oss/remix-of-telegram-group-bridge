@@ -135,6 +135,7 @@ import { Route as ApiMeForwardingIdRouteImport } from './routes/api/me/forwardin
 import { Route as ApiMeForwardingSettingsRouteImport } from './routes/api/me/forwarding/settings'
 import { Route as ApiMeGroupsIndexRouteImport } from './routes/api/me/groups/index'
 import { Route as ApiMeGroupsIdRouteImport } from './routes/api/me/groups/$id'
+import { Route as ApiMeGroupsDestinationsRouteImport } from './routes/api/me/groups/destinations'
 import { Route as ApiMeGroupsDiscoveryRouteImport } from './routes/api/me/groups/discovery'
 import { Route as ApiMeGroupsExportRouteImport } from './routes/api/me/groups/export'
 import { Route as ApiMeNotificationsIndexRouteImport } from './routes/api/me/notifications/index'
@@ -838,6 +839,11 @@ const ApiMeGroupsIdRoute = ApiMeGroupsIdRouteImport.update({
   path: '/api/me/groups/$id',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiMeGroupsDestinationsRoute = ApiMeGroupsDestinationsRouteImport.update({
+  id: '/api/me/groups/destinations',
+  path: '/api/me/groups/destinations',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiMeGroupsDiscoveryRoute = ApiMeGroupsDiscoveryRouteImport.update({
   id: '/api/me/groups/discovery',
   path: '/api/me/groups/discovery',
@@ -1238,6 +1244,7 @@ export interface FileRoutesByFullPath {
   '/api/me/forwarding/$id': typeof ApiMeForwardingIdRoute
   '/api/me/forwarding/settings': typeof ApiMeForwardingSettingsRoute
   '/api/me/groups/$id': typeof ApiMeGroupsIdRoute
+  '/api/me/groups/destinations': typeof ApiMeGroupsDestinationsRoute
   '/api/me/groups/discovery': typeof ApiMeGroupsDiscoveryRoute
   '/api/me/groups/export': typeof ApiMeGroupsExportRoute
   '/api/me/notifications/$id': typeof ApiMeNotificationsIdRoute
@@ -1417,6 +1424,7 @@ export interface FileRoutesByTo {
   '/api/me/forwarding/$id': typeof ApiMeForwardingIdRoute
   '/api/me/forwarding/settings': typeof ApiMeForwardingSettingsRoute
   '/api/me/groups/$id': typeof ApiMeGroupsIdRoute
+  '/api/me/groups/destinations': typeof ApiMeGroupsDestinationsRoute
   '/api/me/groups/discovery': typeof ApiMeGroupsDiscoveryRoute
   '/api/me/groups/export': typeof ApiMeGroupsExportRoute
   '/api/me/notifications/$id': typeof ApiMeNotificationsIdRoute
@@ -1597,6 +1605,7 @@ export interface FileRoutesById {
   '/api/me/forwarding/$id': typeof ApiMeForwardingIdRoute
   '/api/me/forwarding/settings': typeof ApiMeForwardingSettingsRoute
   '/api/me/groups/$id': typeof ApiMeGroupsIdRoute
+  '/api/me/groups/destinations': typeof ApiMeGroupsDestinationsRoute
   '/api/me/groups/discovery': typeof ApiMeGroupsDiscoveryRoute
   '/api/me/groups/export': typeof ApiMeGroupsExportRoute
   '/api/me/notifications/$id': typeof ApiMeNotificationsIdRoute
@@ -1778,6 +1787,7 @@ export interface FileRouteTypes {
     | '/api/me/forwarding/$id'
     | '/api/me/forwarding/settings'
     | '/api/me/groups/$id'
+    | '/api/me/groups/destinations'
     | '/api/me/groups/discovery'
     | '/api/me/groups/export'
     | '/api/me/notifications/$id'
@@ -1957,6 +1967,7 @@ export interface FileRouteTypes {
     | '/api/me/forwarding/$id'
     | '/api/me/forwarding/settings'
     | '/api/me/groups/$id'
+    | '/api/me/groups/destinations'
     | '/api/me/groups/discovery'
     | '/api/me/groups/export'
     | '/api/me/notifications/$id'
@@ -2136,6 +2147,7 @@ export interface FileRouteTypes {
     | '/api/me/forwarding/$id'
     | '/api/me/forwarding/settings'
     | '/api/me/groups/$id'
+    | '/api/me/groups/destinations'
     | '/api/me/groups/discovery'
     | '/api/me/groups/export'
     | '/api/me/notifications/$id'
@@ -2315,6 +2327,7 @@ export interface RootRouteChildren {
   ApiMeForwardingIdRoute: typeof ApiMeForwardingIdRoute
   ApiMeForwardingSettingsRoute: typeof ApiMeForwardingSettingsRoute
   ApiMeGroupsIdRoute: typeof ApiMeGroupsIdRoute
+  ApiMeGroupsDestinationsRoute: typeof ApiMeGroupsDestinationsRoute
   ApiMeGroupsDiscoveryRoute: typeof ApiMeGroupsDiscoveryRoute
   ApiMeGroupsExportRoute: typeof ApiMeGroupsExportRoute
   ApiMeNotificationsIdRoute: typeof ApiMeNotificationsIdRoute
@@ -3250,6 +3263,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiMeGroupsIdRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/me/groups/destinations': {
+      id: '/api/me/groups/destinations'
+      path: '/api/me/groups/destinations'
+      fullPath: '/api/me/groups/destinations'
+      preLoaderRoute: typeof ApiMeGroupsDestinationsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/me/groups/discovery': {
       id: '/api/me/groups/discovery'
       path: '/api/me/groups/discovery'
@@ -3919,6 +3939,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiMeForwardingIdRoute: ApiMeForwardingIdRoute,
   ApiMeForwardingSettingsRoute: ApiMeForwardingSettingsRoute,
   ApiMeGroupsIdRoute: ApiMeGroupsIdRoute,
+  ApiMeGroupsDestinationsRoute: ApiMeGroupsDestinationsRoute,
   ApiMeGroupsDiscoveryRoute: ApiMeGroupsDiscoveryRoute,
   ApiMeGroupsExportRoute: ApiMeGroupsExportRoute,
   ApiMeNotificationsIdRoute: ApiMeNotificationsIdRoute,

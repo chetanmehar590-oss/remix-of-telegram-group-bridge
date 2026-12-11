@@ -1,5 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   Menu, Crown, Users, User, Send, Zap, ShieldCheck, Server, Mail, Clock, Timer,
   UsersRound, Bold, Italic, Underline, Link2, Unlink, Smile, FileText, Image,
@@ -10,7 +10,7 @@ import { AppMenu } from "@/components/AppMenu";
 import { assetUrl, useAppearance, useBrand } from "@/lib/appearance-store";
 import { useUnreadCount } from "@/lib/notifications-client";
 import { Button } from "@/components/ui/button";
-import { useGroupState, forwardingGroups, sourceGroups } from "@/lib/group-store";
+import { useGroupState } from "@/lib/group-store";
 import { useContent, contentAt } from "@/lib/content-store";
 import { useAppSettings, effectiveLimits } from "@/lib/app-settings-store";
 import { usePlans } from "@/lib/plan-store";
@@ -18,6 +18,7 @@ import { MiniAppContent, MiniTemplatePicker } from "@/components/MiniAppContent"
 import { useForwardingApi, blankForwardDraft } from '@/lib/forwarding-client';
 import { useAccountsApi } from '@/lib/accounts-client';
 import { useMe } from '@/lib/api-client';
+import { accountDestinations, useOwnDiscovery } from '@/lib/discovery-client';
 import { ForwardTaskControls } from '@/components/ForwardTaskControls';
 
 export const Route = createFileRoute("/")({
@@ -51,17 +52,36 @@ function Index() {
   const me = useMe(), forwardApi = useForwardingApi(), accountApi = useAccountsApi();
   const limits = { accounts: accountApi.accounts.length, groups: me.data?.user.forwarding_limits.groups ?? 0, daily: me.data?.user.forwarding_limits.daily ?? 0 };
   const [draft, setDraft] = useState(blankForwardDraft);
-  const accounts = accountApi.accounts.filter(a => a.enabled && a.forwarding && a.verified);
+  const discovery = useOwnDiscovery();
+  const accounts = accountApi.accounts.filter(a => a.enabled && a.verified && discovery.query.data?.accounts.some(d => d.account_id === a.id));
+  const syncStatus = discovery.query.data?.accounts.find(a => a.account_id === draft.accountId);
+  const [discoveryBusy, setDiscoveryBusy] = useState(false);
   const [notice, setNotice] = useState("");
   const content = useContent(settings.language);
   const [tab, setTab] = useState("Forward");
   const [type, setType] = useState("Text");
   const [msg, setMsg] = useState("");
   const [activeOnly, setActiveOnly] = useState(true);
-  const groupState = useGroupState(); const catalogue = groupState.groups;
-  const sources = sourceGroups(catalogue);
-  const groups = forwardingGroups(catalogue).filter(g => g.id !== draft.sourceId).slice(0, limits.groups);
+  const groupState = useGroupState();
+  const dialogs = discovery.query.data?.items ?? [];
+  const discoveredGroups = accountDestinations(dialogs, draft.accountId).map(d => ({ id: d.id, name: d.title, members: d.member_count }));
+  const sources = discoveredGroups;
+  const groups = discoveredGroups.filter(g => g.id !== draft.sourceId);
   const [selected, setSelected] = useState<Set<string>>(new Set());
+  const restored = useRef('');
+  useEffect(() => {
+    if (!syncStatus || restored.current === syncStatus.account_id) return;
+    restored.current = syncStatus.account_id;
+    setSelected(new Set(syncStatus.destination_ids));
+  }, [syncStatus]);
+  const discoveryAction = async (action: 'save' | 'sync') => {
+    setDiscoveryBusy(true); setNotice('');
+    try {
+      if (action === 'sync') { await discovery.sync(draft.accountId); setNotice('Telegram discovery queued'); }
+      else { await discovery.save(draft.accountId, groups.filter(g => selected.has(g.id)).map(g => g.id)); setNotice('Destinations saved for this Telegram account'); }
+    } catch (e) { setNotice(e instanceof Error ? e.message : 'Account operation failed'); }
+    finally { setDiscoveryBusy(false); }
+  };
   const allOn = groups.length > 0 && groups.every(g => selected.has(g.id));
 
   const sent = forwardApi.query.data?.stats['sent'] ?? 0, failed = forwardApi.query.data?.stats['failed'] ?? 0;
@@ -152,7 +172,14 @@ function Index() {
 
         <section className="space-y-3 border-y border-primary py-3">
           <label className="block text-xs">Source Group<select aria-label="Forwarding source group" className="mt-1 w-full rounded-md border border-border bg-input p-2 text-sm" value={draft.sourceId} onChange={e => setDraft({ ...draft, sourceId: e.target.value })}><option value="">Select source</option>{sources.map(g => <option key={g.id} value={g.id}>{g.name}</option>)}</select></label>
-          <label className="block text-xs">Authorized Account<select aria-label="Forwarding account" className="mt-1 w-full rounded-md border border-border bg-input p-2 text-sm" value={draft.accountId} onChange={e => setDraft({ ...draft, accountId: e.target.value })}><option value="">Select account</option>{accounts.map(a => <option key={a.id} value={a.id}>{a.name} · {a.identifier}</option>)}</select></label>
+          <label className="block text-xs">Authorized Account<select aria-label="Forwarding account" className="mt-1 w-full rounded-md border border-border bg-input p-2 text-sm" value={draft.accountId} onChange={e => { restored.current = ''; setSelected(new Set()); setDraft({ ...draft, accountId: e.target.value, sourceId: '' }); }}><option value="">Select account</option>{accounts.map(a => <option key={a.id} value={a.id}>{a.name} · {a.identifier}</option>)}</select></label>
+          {discovery.query.error && <p role="alert" className="break-words text-xs text-destructive">{discovery.query.error.message}</p>}
+          {discovery.query.isSuccess && !accounts.length && <p className="text-sm text-muted-foreground">Connect the same Telegram account you used to open this Mini App before scanning. <Link to="/accounts" className="text-primary underline">Connect Telegram account</Link></p>}
+          <div className="flex flex-wrap gap-2">
+            <Button variant="outline" size="sm" disabled={discoveryBusy || !syncStatus || ['queued', 'running', 'retry'].includes(syncStatus.status)} onClick={() => void discoveryAction('sync')}>Sync Now</Button>
+            <Button variant="outline" size="sm" disabled={discoveryBusy || !syncStatus} onClick={() => void discoveryAction('save')}>Save Destinations</Button>
+          </div>
+          {syncStatus && <div role="status" className="text-xs text-muted-foreground"><p>{syncStatus.status.replaceAll('_', ' ')} · Discovered {syncStatus.discovered} · Synced {syncStatus.synced} · Failed {syncStatus.failed} · {syncStatus.pages} pages</p><p>Last sync: {syncStatus.last_synced_at ? new Date(syncStatus.last_synced_at).toLocaleString() : 'Never'}{syncStatus.pagination_complete ? ' · All dialog pages processed' : ''}</p>{syncStatus.error && <p className="break-words text-destructive">{syncStatus.error}</p>}</div>}
           {type !== 'Text' && <label className="block text-xs">Source Message IDs<input aria-label="Source message IDs" value={draft.messageIds} onChange={e => setDraft({ ...draft, messageIds: e.target.value })} placeholder="101, 102 — existing Telegram source messages" className="mt-1 w-full rounded-md border border-border bg-input p-2 text-sm" /></label>}
         </section>
         <section className="glass overflow-hidden rounded-2xl">
@@ -173,7 +200,7 @@ function Index() {
                 <p className="truncate text-sm font-semibold">{g.name}</p>
                 <p className="text-xs text-accent-foreground">{g.members?.toLocaleString() ?? "Unknown"} members</p>
               </div>
-              <span className="rounded-full bg-success px-2.5 py-0.5 text-xs font-semibold text-success-foreground">Active</span>
+              <span className="rounded-full bg-success px-2.5 py-0.5 text-xs font-semibold text-success-foreground">Visible</span>
               <Pencil className="size-4 text-muted-foreground" />
               <ChevronRight className="size-4 text-muted-foreground" />
             </div>
@@ -181,7 +208,7 @@ function Index() {
           {!groups.length && <p className="p-3 text-sm text-muted-foreground">No groups available for forwarding</p>}
         </section>
 
-        <Button disabled={!forwardApi.settings.enabled || limits.daily === 0 || groups.length === 0} onClick={start} className="btn-glow flex h-auto min-h-20 w-full items-center justify-center gap-3 rounded-full py-4">
+        <Button disabled={!forwardApi.settings.enabled || limits.daily === 0 || groups.length === 0 || !draft.accountId || !draft.sourceId || !groups.some(g => selected.has(g.id))} onClick={start} className="btn-glow flex h-auto min-h-20 w-full items-center justify-center gap-3 rounded-full py-4">
           <Rocket className="size-8" />
           <span className="min-w-0 break-words text-left"><span className="block text-xl font-bold">{contentAt(content, "Forward Button")?.text ?? "Start Mass Forward"}</span><span className="text-sm opacity-80">(Authorized Forwarding)</span></span>
         </Button>

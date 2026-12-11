@@ -28,6 +28,16 @@ describe("Telegram initData", () => {
   it("rejects data signed with another bot token", async () => {
     await expect(verifyInitData(await makeInitData("999:other", { id: 42 }, now), TOKEN, 86400, now)).rejects.toThrow();
   });
+  it("rejects future-dated signed identity", async () => {
+    await expect(verifyInitData(await makeInitData(TOKEN, { id: 42 }, now + 60), TOKEN, 86400, now)).rejects.toThrow("expired");
+  });
+  it("rejects duplicate identity fields", async () => {
+    const data = await makeInitData(TOKEN, { id: 42 }, now);
+    await expect(verifyInitData(data + '&user=' + encodeURIComponent('{"id":43}'), TOKEN, 86400, now)).rejects.toThrow("duplicate");
+  });
+  it("rejects nonpositive identity", async () => {
+    await expect(verifyInitData(await makeInitData(TOKEN, { id: 0 }, now), TOKEN, 86400, now)).rejects.toThrow("invalid");
+  });
   it("rejects expired data", async () => {
     await expect(verifyInitData(await makeInitData(TOKEN, { id: 42 }, now - 90000), TOKEN, 86400, now)).rejects.toThrow("expired");
   });

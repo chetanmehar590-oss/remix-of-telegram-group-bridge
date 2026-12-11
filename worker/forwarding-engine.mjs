@@ -1,7 +1,7 @@
 import { ObjectId } from 'mongodb';
 import { safeAutoNotify } from './notification-core.mjs';
 import { randomUUID } from 'node:crypto';
-import { permittedChat } from './group-access.mjs';
+import { permittedChat, permittedAccountDialog } from './group-access.mjs';
 import { taskAccount, sourceMessages, sendAccountMessage } from './account-forwarding.mjs';
 import { failAccount } from './account-runtime.mjs';
 import { recoveryState, providerFailure, nextSendTime } from './forwarding-core.mjs';
@@ -11,6 +11,10 @@ export function forwardingEngine(db, { workerId, tg, minimumInterval = 3000, sto
  const tasks=db.collection('forwarding_tasks'),queue=db.collection('forwarding_queue'),logs=db.collection('forwarding_logs');
  const openAccount=adapters.taskAccount??taskAccount,send=adapters.sendAccountMessage??sendAccountMessage,readSource=adapters.sourceMessages??sourceMessages,checkChat=adapters.permittedChat??permittedChat;
  const now=()=>new Date(clock());
+ const chatAccess=async(task,context,chatId,source=false)=>{
+  const dialog=await db.collection('telegram_account_dialogs').findOne({account_id:context.id,user_id:task.ownerTelegramId,telegram_chat_id:chatId});
+  return dialog ? permittedAccountDialog(db,task.ownerTelegramId,chatId,context.id,source) : checkChat(db,tg,task.ownerTelegramId,chatId,source);
+ };
  const settings=async()=>({...defaultSettings,...(await db.collection('forwarding_settings').findOne({key:'global'}))?.values});
  const log=async(task,message,extra={})=>logs.insertOne({taskId:String(task._id),ownerTelegramId:task.ownerTelegramId,message,createdAt:now(),...extra});
  async function recover() {
@@ -32,7 +36,7 @@ export function forwardingEngine(db, { workerId, tg, minimumInterval = 3000, sto
  }
  async function prepare(task,context){
   if(task.prepared)return;
-  if(!await checkChat(db,tg,task.ownerTelegramId,task.sourceChatId,true))throw permission('Forwarding source permissions are unavailable');
+  if(!await chatAccess(task,context,task.sourceChatId,true))throw permission('Forwarding source permissions are unavailable');
   let snapshot=task.pendingSourceIds;
   let cursor=task.pendingSourceCursor??task.lastSourceMessageId??0;
   if(!snapshot){const read=task.messageType==='Custom message'?[0]:await readSource(db,context,task);snapshot=Array.isArray(read)?read:read.ids;cursor=Array.isArray(read)?Math.max(cursor,...read):Math.max(cursor,read.cursor);await tasks.updateOne({_id:task._id,lockedBy:workerId,status:'running'},{$set:{pendingSourceIds:snapshot,pendingSourceCursor:cursor,updatedAt:now()}});}
@@ -65,7 +69,8 @@ export function forwardingEngine(db, { workerId, tg, minimumInterval = 3000, sto
    job=await queue.findOneAndUpdate({taskId:String(task._id),status:{$in:['queued','retry']},nextAttemptAt:{$lte:now()}},{$set:{status:'claimed',leaseOwner:leaseToken,leaseUntil:new Date(clock()+60000),updatedAt:now()},$inc:{attempts:1}},{sort:{sequence:1},returnDocument:'after'});
    if(!job){const next=await queue.find({taskId:String(task._id),status:{$in:['queued','retry']}}).sort({nextAttemptAt:1}).limit(1).toArray();if(next[0])await tasks.updateOne({_id:task._id,lockedBy:workerId,status:'running'},{$set:{nextAttemptAt:next[0].nextAttemptAt}});else await finish(task);return;}
    g=await settings();await validate(task,g);
-   const target=await checkChat(db,tg,task.ownerTelegramId,job.targetChatId),source=await checkChat(db,tg,task.ownerTelegramId,task.sourceChatId,true);
+   const target=await chatAccess(task,context,job.targetChatId),source=await chatAccess(task,context,task.sourceChatId,true);
+   if(!task.targetChatIds.includes(job.targetChatId)||job.accountId!==context.id)throw permission('Queue destination or account does not match saved task');
    if(!target||!source)throw permission('Source or target permissions are no longer authorized');
    const freshAccount=await db.collection('telegram_accounts').findOne({_id:context.account._id});
    const next=nextSendTime({now:clock(),taskDelay:task.delaySec,minDelay:g.delay,speed:g.speed,accountInterval:Math.max(minimumInterval,Number(freshAccount?.min_interval_ms??0)),groupDelay:Number(target.delay_sec??0),lastAttemptAt:new Date(freshAccount?.last_attempt_at??0).getTime(),floodUntil:new Date(freshAccount?.next_available_at??0).getTime()});

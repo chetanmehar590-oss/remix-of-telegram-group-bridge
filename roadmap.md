@@ -23,3 +23,9 @@ Steps 1–17 remain intact. No Step 19 work.
 - [ ] Diagnose Telegram phone login: inspect real Koyeb Worker logs and capture the exact Telegram RPC error.
 - [ ] Audit sendCode, code/hash verification, 2FA, session persistence and QR parity; implement only the root-cause fix.
 - [ ] Surface safe exact errors in Mini App and Owner Panel; run targeted tests and report whether real Telegram login was tested.
+
+## Mini App account-specific discovery and destinations
+- [x] Scope Mini App discovery to the validated opener, including Owner sessions; require explicit MTProto authorization.
+- [x] Integrate account-linked discovered destinations with saved forwarding tasks and worker permission checks.
+- [x] Test identity validation, isolation, pagination, selection and forwarding; 106 app / 66 worker tests and three signed-out browser sizes; report in TELEGRAM-DISCOVERY-REPORT.md.
+- [ ] Verify real multi-user Telegram scanning, saved selections and forwarding: blocked by unavailable MongoDB/MTProto credentials and authorized Koyeb access.

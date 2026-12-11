@@ -41,6 +41,7 @@ export async function fetchDialogPage(client, cursor) {
     const entity = entities.get(id);
     const row = discoveryChat(entity, id);
     if (!row) throw new Error('DIALOG_ENTITY_MISSING');
+    if (row.access_status === 'accessible') row.input_peer = storedPeer(utils.getInputPeer(entity));
     rows.push(row);
   }
   // Empty page/non-slice response is Telegram's end evidence. A short slice alone is NOT enough.

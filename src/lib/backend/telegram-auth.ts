@@ -24,6 +24,7 @@ export class AuthError extends Error {}
 
 export async function verifyInitData(initData: string, botToken: string, maxAgeSec = 86400, nowSec = Math.floor(Date.now() / 1000)) {
   const params = new URLSearchParams(initData);
+  if (new Set([...params.keys()]).size !== [...params.keys()].length) throw new AuthError("initData has duplicate fields");
   const hash = params.get("hash");
   if (!hash) throw new AuthError("initData has no hash");
   params.delete("hash");
@@ -32,11 +33,11 @@ export async function verifyInitData(initData: string, botToken: string, maxAgeS
   const expected = hex(await hmac(secret, dataCheck));
   if (!safeEqual(expected, hash)) throw new AuthError("initData signature is invalid");
   const authDate = Number(params.get("auth_date"));
-  if (!Number.isFinite(authDate) || nowSec - authDate > maxAgeSec) throw new AuthError("initData is expired");
+  if (!Number.isSafeInteger(authDate) || authDate <= 0 || authDate > nowSec + 30 || nowSec - authDate > maxAgeSec) throw new AuthError("initData is expired");
   const rawUser = params.get("user");
   if (!rawUser) throw new AuthError("initData has no user");
   const user = JSON.parse(rawUser) as TelegramUser;
-  if (typeof user.id !== "number") throw new AuthError("initData user is invalid");
+  if (!Number.isSafeInteger(user.id) || user.id <= 0) throw new AuthError("initData user is invalid");
   return { user, authDate, startParam: params.get("start_param") };
 }
 

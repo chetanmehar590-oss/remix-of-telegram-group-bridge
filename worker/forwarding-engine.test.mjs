@@ -47,3 +47,14 @@ test('delay combines provider, account, group and requested ceilings',()=>{asser
 test('source preparation FloodWait stays queued until provider wait elapses',async()=>{const f=fixture({task:{messageType:'Recent messages'},adapters:{sourceMessages:async()=>{throw{seconds:41};}}});await f.engine.tick();assert.equal(f.data.forwarding_tasks[0].status,'queued');assert.equal(f.data.forwarding_tasks[0].nextAttemptAt.getTime(),f.clock()+41000);assert.equal(f.calls,0);});
 test('source preflight retries stop at the configured limit',async()=>{const f=fixture({task:{messageType:'Recent messages',prepareAttempts:3},adapters:{sourceMessages:async()=>{throw new Error('Read failure');}}});await f.engine.tick();assert.equal(f.data.forwarding_tasks[0].status,'paused');assert.equal(f.calls,0);});
 test('submitted RPC failures without an explicit rejection remain uncertain',()=>{assert.equal(providerFailure({errorMessage:'RPC_CALL_FAIL'},true,1,{maxRetries:3,autoRetry:true}).status,'unknown');});
+
+test('queue cannot send to a destination absent from the saved task',async()=>{
+ const f=fixture({task:{prepared:true}});
+ f.data.forwarding_queue.push({_id:new ObjectId(),taskId:ids.task,ownerTelegramId:123,accountId:ids.account,targetChatId:'-100999',sourceMessageId:0,status:'queued',nextAttemptAt:new Date(f.clock())});
+ await f.engine.tick();assert.equal(f.calls,0);assert.notEqual(f.data.forwarding_queue[0].status,'sent');
+});
+test('queue cannot use a different authorized account than the saved task',async()=>{
+ const f=fixture({task:{prepared:true}});
+ f.data.forwarding_queue.push({_id:new ObjectId(),taskId:ids.task,ownerTelegramId:123,accountId:'e'.repeat(24),targetChatId:'-100222',sourceMessageId:0,status:'queued',nextAttemptAt:new Date(f.clock())});
+ await f.engine.tick();assert.equal(f.calls,0);assert.notEqual(f.data.forwarding_queue[0].status,'sent');
+});

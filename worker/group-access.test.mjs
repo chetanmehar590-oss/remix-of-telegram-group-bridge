@@ -7,3 +7,23 @@ test("targets are scoped to the task user and all Owner gates", () => {
 test("sources require read and source permissions", () => { const f = groupFilter(123, "-1001234567890", true); assert.equal(f["permissions.source"], true); assert.equal(f["bot_permissions.can_read"], true); assert.equal(f["permissions.target"], undefined); });
 test("banned users never invoke Telegram", async () => { const db = { collection: () => ({ findOne: async () => null }) }; let calls = 0; assert.equal(await permittedChat(db, async () => { calls++; }, 123, "-123"), null); assert.equal(calls, 0); });
 test("a disabled group never invokes Telegram", async () => { const db = { collection: n => ({ findOne: async () => n === "users" ? { account_status: "active" } : null }) }; let calls = 0; assert.equal(await permittedChat(db, async () => { calls++; }, 123, "-123"), null); assert.equal(calls, 0); });
+test('discovered dialogs require matching record owner and actual Telegram identity', async () => {
+  const { ObjectId } = await import('mongodb'); const { Query } = await import('mingo');
+  const { permittedAccountDialog } = await import('./group-access.mjs');
+  const accountId = 'a'.repeat(24);
+  const rows = { users: [{telegram_id:123,account_status:'active'}], telegram_accounts: [{_id:new ObjectId(accountId),user_id:123,telegram_user_id:123,connection_status:'connected',enabled:true,forwarding_enabled:true}], telegram_account_dialogs: [{account_id:accountId,user_id:123,telegram_chat_id:'-100111',access_status:'accessible'}], groups: [] };
+  const db = {collection:name=>({findOne:async filter=>rows[name]?.find(row=>new Query(filter).test(row))??null})};
+  assert.ok(await permittedAccountDialog(db,123,'-100111',accountId));
+  assert.equal(await permittedAccountDialog(db,456,'-100111',accountId),null);
+  rows.telegram_accounts[0].telegram_user_id=456;
+  assert.equal(await permittedAccountDialog(db,123,'-100111',accountId),null);
+});
+test('Owner group restrictions override visible discovered dialogs', async () => {
+  const { ObjectId } = await import('mongodb'); const { Query } = await import('mingo');
+  const { permittedAccountDialog } = await import('./group-access.mjs'); const accountId='a'.repeat(24);
+  const rows={users:[{telegram_id:123,account_status:'active'}],telegram_accounts:[{_id:new ObjectId(accountId),user_id:123,telegram_user_id:123,connection_status:'connected',enabled:true,forwarding_enabled:true}],telegram_account_dialogs:[{account_id:accountId,user_id:123,telegram_chat_id:'-100111',access_status:'accessible'}],groups:[{user_id:123,telegram_chat_id:'-100111',is_active:true,access_enabled:false,permissions:{forwarding:true,target:true}}]};
+  const db={collection:name=>({findOne:async filter=>rows[name]?.find(row=>new Query(filter).test(row))??null})};
+  assert.equal(await permittedAccountDialog(db,123,'-100111',accountId),null);
+  rows.groups[0].access_enabled=true;assert.ok(await permittedAccountDialog(db,123,'-100111',accountId));
+  rows.telegram_account_dialogs[0].access_status='no_longer_visible';assert.equal(await permittedAccountDialog(db,123,'-100111',accountId),null);
+});
