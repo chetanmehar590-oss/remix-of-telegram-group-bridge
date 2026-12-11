@@ -6,7 +6,7 @@ export * from "./backend/content";
 
 /** Live published content for the Mini App; refreshes so Owner publishes appear without a reload. */
 export function useContent(lang = "en") {
-  const q = useQuery({ queryKey: ["content", "published", lang], queryFn: () => apiFetch<ContentItem[]>(`/api/content/published?lang=${encodeURIComponent(lang)}`), refetchInterval: 30000, retry: false, enabled: typeof window !== "undefined" });
+  const q = useQuery({ queryKey: ["content", "published", lang], queryFn: () => apiFetch<ContentItem[]>(`/api/content/published?lang=${encodeURIComponent(lang)}`), refetchInterval: 1000, retry: false, enabled: typeof window !== "undefined" });
   return q.data ?? [];
 }
 export function publishedContent(items: ContentItem[]) { return items; }

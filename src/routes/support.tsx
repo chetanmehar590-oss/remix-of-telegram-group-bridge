@@ -34,7 +34,7 @@ function SupportPage() {
   const [inTelegram, setInTelegram] = useState(false);
   useEffect(() => { setInTelegram(!!telegramInitData()); }, []);
   const qc = useQueryClient();
-  const cfgQ = useQuery({ queryKey: ["support", "config"], queryFn: supportConfig, enabled: inTelegram, refetchInterval: 30000, retry: false });
+  const cfgQ = useQuery({ queryKey: ["support", "config"], queryFn: supportConfig, enabled: inTelegram, refetchInterval: 1000, retry: false });
   const [filter, setFilter] = useState("all");
   const [search, setSearch] = useState("");
   const listQ = useQuery({ queryKey: ["support", "tickets", filter, search], queryFn: () => myTickets(filter, search), enabled: inTelegram && !!cfgQ.data, refetchInterval: 1000, retry: false });

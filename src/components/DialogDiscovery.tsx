@@ -12,7 +12,7 @@ export function DialogDiscovery({ owner = false }: { owner?: boolean }) {
   const [error, setError] = useState('');
   const client = useQueryClient();
   const path = `/api/${owner ? 'admin' : 'me'}/groups/discovery`;
-  const query = useQuery({ queryKey: ['dialog-discovery', owner, accountId, page], queryFn: () => apiFetch<DiscoveryList>(`${path}?page=${page}&limit=25${accountId ? `&account_id=${accountId}` : ''}`), refetchInterval: 3000, retry: false });
+  const query = useQuery({ queryKey: ['dialog-discovery', owner, accountId, page], queryFn: () => apiFetch<DiscoveryList>(`${path}?page=${page}&limit=25${accountId ? `&account_id=${accountId}` : ''}`), refetchInterval: 1000, retry: false });
   const data = query.data;
   const selected = data?.accounts.find(a => a.account_id === accountId);
   const statuses = accountId ? data?.accounts.filter(a => a.account_id === accountId) : data?.accounts;

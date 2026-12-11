@@ -45,7 +45,7 @@ export function validateImage(file: { type: string; size: number }) { if (!(asse
 
 /** Polls the published theme so Owner publishes reach open Mini Apps without a reinstall or reload. */
 export function usePublishedAppearanceSync(enabled: boolean) {
-  return useQuery({ queryKey: ["appearance", "published"], queryFn: async () => { const r = await apiFetch<{ theme: Appearance | null; version: number }>("/api/appearance/current"); if (r.theme) applyAppearance(r.theme); else if (published) resetAppearanceStore(); return r; }, refetchInterval: 30000, refetchOnWindowFocus: true, retry: false, enabled: enabled && typeof window !== "undefined" });
+  return useQuery({ queryKey: ["appearance", "published"], queryFn: async () => { const r = await apiFetch<{ theme: Appearance | null; version: number }>("/api/appearance/current"); if (r.theme) applyAppearance(r.theme); else if (published) resetAppearanceStore(); return r; }, refetchInterval: 1000, refetchOnWindowFocus: true, retry: false, enabled: enabled && typeof window !== "undefined" });
 }
 
 // Owner APIs

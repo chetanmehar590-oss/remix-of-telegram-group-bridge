@@ -8,7 +8,7 @@ import { useAppSettings, blockedReason, isAdminPath, hydrateAppSettings, setOwne
 
 /** Pulls the Owner's saved settings from MongoDB every 15s so changes reach the Mini App without reinstalling. */
 function useSettingsSync() {
-  const q = useQuery({ queryKey: ["public-app-config"], queryFn: () => apiFetch<unknown>("/api/public/app-config"), refetchInterval: 15000, refetchOnWindowFocus: true, retry: false });
+  const q = useQuery({ queryKey: ["public-app-config"], queryFn: () => apiFetch<unknown>("/api/public/app-config"), refetchInterval: 1000, refetchOnWindowFocus: true, retry: false });
   useEffect(() => { if (q.data) hydrateAppSettings(q.data); }, [q.data]);
   return q;
 }

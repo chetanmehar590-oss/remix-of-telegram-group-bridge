@@ -21,7 +21,7 @@ export type MyWallet = { balance: number; held: number; totalAdded: number; tota
 
 /** Active plans for the Mini App (public read). Refreshes every 15s so Owner edits show without reload. */
 export function usePublicPlans() {
-  return useQuery({ queryKey: ["public-plans"], queryFn: () => apiFetch<PlanDTO[]>("/api/public/plans"), refetchInterval: 15000, retry: false });
+  return useQuery({ queryKey: ["public-plans"], queryFn: () => apiFetch<PlanDTO[]>("/api/public/plans"), refetchInterval: 1000, retry: false });
 }
 export function useMySubscription() {
   return useQuery({ queryKey: ["my-subscription"], queryFn: () => apiFetch<MySubscription>("/api/me/subscription"), enabled: inTelegram(), refetchInterval: 1000, retry: false });
