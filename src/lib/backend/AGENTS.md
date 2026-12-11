@@ -1,0 +1,7 @@
+- Group creation/import cap checks and audit inserts run in Atlas transactions, serializing through each user document. Why: concurrent requests must not exceed group limits.
+- User group removal archives records; re-add preserves Owner restrictions, and Owner delete removes records. Why: prevent remove/re-add availability and forwarding bypasses.
+- Telegram group verification requires bot membership and assigned-user chat administration; only provider responses supply identity, type, count and capabilities. Why: possession of a chat ID never authorizes forwarding.
+- Forwarding task creation resolves account/group IDs against the task owner; task caps and audit writes use Atlas transactions. Why: never trust client ownership or exceed concurrent limits.
+- Queue uniqueness is task/target/source-message based; expired pre-submit claims recover, but interrupted submissions require inspection. Why: MongoDB cannot atomically commit a Telegram send.- Referral attribution happens only when a user document is first created (Mini App start_param or bot "/start CODE"); rewards use unique keys and come only from creditPayment or attribution, and credit wallets only on Owner approval inside a transaction. Why: prevent self/duplicate/retroactive referral fraud and fake earnings.
+
+- Broadcast preparation and submission transitions serialize against the broadcast document in Atlas transactions; unique broadcast/user jobs and a shared bot cooldown survive restarts. Why: controls must fence unsent work, and interrupted Bot API requests cannot safely be resent.

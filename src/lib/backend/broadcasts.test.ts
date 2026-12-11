@@ -1,0 +1,40 @@
+import { describe,it,expect } from 'vitest';
+import { Query } from 'mingo';
+import { audienceFilter,blankBroadcast,controlState,validateBroadcast } from './broadcasts';
+import { verifiedContact } from './bot-contact';
+const now=new Date('2026-12-02T08:00:00Z');
+const contact={telegram_id:123,botContactAllowed:true,bot_contact_verified_at:now,botBlocked:false,account_status:'active',last_active:now,registration_date:now,subscription_id:'pro'};
+describe('broadcast recipient rules',()=>{
+ it('Mini App registration and a plan alone never permit sending',()=>{expect(new Query(audienceFilter(blankBroadcast(),now)).test({telegram_id:123,subscription_id:'pro',botContactAllowed:true})).toBe(false);});
+ it('a verified private bot contact is eligible',()=>{expect(new Query(audienceFilter(blankBroadcast(),now)).test(contact)).toBe(true);});
+ it('blocked contacts are excluded',()=>{expect(new Query(audienceFilter(blankBroadcast(),now)).test({...contact,botBlocked:true})).toBe(false);});
+ it('banned contacts are excluded',()=>{expect(new Query(audienceFilter(blankBroadcast(),now)).test({...contact,account_status:'banned'})).toBe(false);});
+ it('selected users still require bot contact proof',()=>{const f=new Query(audienceFilter({audience:'Selected Users',selectedIds:['123']},now));expect(f.test(contact)).toBe(true);expect(f.test({...contact,botContactAllowed:false})).toBe(false);expect(f.test({...contact,telegram_id:456})).toBe(false);});
+ for(const plan of ['Free','Basic','Pro','Premium','Ultra'] as const)it(`${plan} audience matches its stored plan code only`,()=>{const q=new Query(audienceFilter({audience:plan,selectedIds:[]},now));expect(q.test({...contact,subscription_id:plan.toLowerCase()})).toBe(true);expect(q.test({...contact,subscription_id:'not-this-plan'})).toBe(false);});
+ it('active audience requires recent activity',()=>{const q=new Query(audienceFilter({audience:'Active Users',selectedIds:[]},now));expect(q.test(contact)).toBe(true);expect(q.test({...contact,last_active:new Date('2026-11-01')})).toBe(false);});
+ it('inactive users may receive only if otherwise eligible',()=>{const q=new Query(audienceFilter({audience:'Inactive Users',selectedIds:[]},now));expect(q.test({...contact,account_status:'inactive'})).toBe(true);expect(q.test(contact)).toBe(false);});
+ it('recent registration uses seven days',()=>{const q=new Query(audienceFilter({audience:'Recently Registered Users',selectedIds:[]},now));expect(q.test(contact)).toBe(true);expect(q.test({...contact,registration_date:new Date('2026-11-01')})).toBe(false);});
+ it('expired subscriptions require a real past expiry date',()=>{const q=new Query(audienceFilter({audience:'Expired Subscription Users',selectedIds:[]},now));expect(q.test({...contact,subscription_expires_at:new Date('2026-12-01')})).toBe(true);expect(q.test({...contact,subscription_expires_at:new Date('2027-01-01')})).toBe(false);expect(q.test(contact)).toBe(false);});
+});
+describe('broadcast validation and lifecycle',()=>{
+ const draft={...blankBroadcast(),title:'Contract test',message:'Actual input'};
+ it('accepts a valid text draft',()=>{expect(validateBroadcast(draft,'Draft').message).toBe('Actual input');});
+ it('rejects client-forged ownership and delivery counts',()=>{expect(()=>validateBroadcast({...draft,owner_id:456} as typeof draft,'Draft')).toThrow();});
+ it('rejects empty text',()=>{expect(()=>validateBroadcast({...draft,message:''},'Queue')).toThrow();});
+ it('rejects text over 4096 characters',()=>{expect(()=>validateBroadcast({...draft,message:'x'.repeat(4097)},'Queue')).toThrow();});
+ it('media captions stop at 1024 characters',()=>{expect(()=>validateBroadcast({...draft,type:'Document',message:'x'.repeat(1025)},'Queue')).toThrow();});
+ it('media must be persistently uploaded',()=>{expect(()=>validateBroadcast({...draft,type:'Photo'},'Queue')).toThrow();});
+ it('rejects insecure button URLs',()=>{expect(()=>validateBroadcast({...draft,buttons:[{text:'Open',url:'http://example.com'}]},'Draft')).toThrow();});
+ it('requires a future schedule',()=>{expect(()=>validateBroadcast({...draft,scheduled:true,scheduleAt:now.toISOString()},'Queue',now.getTime())).toThrow();});
+ it('validates IANA timezone',()=>{expect(()=>validateBroadcast({...draft,timezone:'Not/AZone'},'Draft')).toThrow();});
+ for(const[from,action,to]of[['Draft','start','Queued'],['Running','pause','Paused'],['Paused','resume','Queued'],['Scheduled','cancel','Cancelled']] as const)it(`${action} from ${from} transitions to ${to}`,()=>{expect(controlState(from,action)).toBe(to);});
+ it('cancelled broadcasts cannot resume',()=>{expect(()=>controlState('Cancelled','resume')).toThrow();});
+});
+describe('authenticated webhook contact extraction',()=>{
+ it('private messages from their own chat prove contact',()=>{expect(verifiedContact({update_id:12,message:{chat:{id:123,type:'private'},from:{id:123},text:'/start'}})?.allowed).toBe(true);});
+ it('group messages never prove private bot contact',()=>{expect(verifiedContact({update_id:12,message:{chat:{id:123,type:'supergroup'},from:{id:123}}})).toBeNull();});
+ it('mismatched chat and sender do not qualify',()=>{expect(verifiedContact({update_id:12,message:{chat:{id:456,type:'private'},from:{id:123}}})).toBeNull();});
+ it('bot senders never qualify',()=>{expect(verifiedContact({update_id:12,message:{chat:{id:123,type:'private'},from:{id:123,is_bot:true}}})).toBeNull();});
+ it('blocked membership updates remove eligibility',()=>{expect(verifiedContact({update_id:13,my_chat_member:{chat:{id:123,type:'private'},new_chat_member:{status:'kicked'}}})?.allowed).toBe(false);});
+ it('missing update IDs do not grant access',()=>{expect(verifiedContact({message:{chat:{id:123,type:'private'},from:{id:123}}})).toBeNull();});
+});

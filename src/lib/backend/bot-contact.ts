@@ -1,0 +1,5 @@
+import { z } from 'zod';
+const user=z.object({id:z.number().int().positive().max(1e15),is_bot:z.boolean().optional(),username:z.string().max(64).optional(),first_name:z.string().max(128).optional(),last_name:z.string().max(128).optional()});
+const chat=z.object({id:z.number().int().positive().max(1e15),type:z.literal('private')});
+export const botContactUpdate=z.object({update_id:z.number().int().nonnegative(),message:z.object({from:user,chat,text:z.string().optional()}).optional(),my_chat_member:z.object({chat,new_chat_member:z.object({status:z.enum(['member','administrator','kicked','left','restricted'])})}).optional()});
+export function verifiedContact(input:unknown){const r=botContactUpdate.safeParse(input);if(!r.success)return null;const u=r.data;if(u.message&&!u.message.from.is_bot&&u.message.from.id===u.message.chat.id)return{updateId:u.update_id,telegramId:u.message.from.id,from:u.message.from,allowed:true};if(u.my_chat_member)return{updateId:u.update_id,telegramId:u.my_chat_member.chat.id,from:null,allowed:!['kicked','left','restricted'].includes(u.my_chat_member.new_chat_member.status)};return null;}

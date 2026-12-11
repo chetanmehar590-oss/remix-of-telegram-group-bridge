@@ -1,0 +1,19 @@
+import { beforeEach, describe, expect, it } from "vitest";
+import { getReferralStore, resetReferralStore, saveReferralSettings, estimateCommission, effectiveRate, canShareReferral, depositBonus, decideRewards, updateReferralUsers, savePromo } from "./referral-store";
+beforeEach(resetReferralStore);
+describe("Shared referral settings", () => {
+  it("updates prospective Level 1 commission without rewriting past earnings", () => { const old = getReferralStore().earnings[0]?.amount; saveReferralSettings({ ...getReferralStore().settings, rates:[20,6,2] }); expect(estimateCommission(499,1,getReferralStore().settings)).toBe(99.8); expect(getReferralStore().earnings[0]?.amount).toBe(old); });
+  it("updates Level 2", () => { saveReferralSettings({ ...getReferralStore().settings, rates:[12,10,2] }); expect(estimateCommission(100,2,getReferralStore().settings)).toBe(10); });
+  it("updates Level 3", () => { saveReferralSettings({ ...getReferralStore().settings, rates:[12,6,5] }); expect(estimateCommission(100,3,getReferralStore().settings)).toBe(5); });
+  it("updates signup bonus", () => { saveReferralSettings({ ...getReferralStore().settings, signupBonus:25 }); expect(getReferralStore().settings.signupBonus).toBe(25); });
+  it("updates first deposit bonus", () => { saveReferralSettings({ ...getReferralStore().settings, firstDepositPercent:10 }); expect(depositBonus(500,getReferralStore().settings)).toBe(50); });
+  it("updates milestone bonuses", () => { const s=getReferralStore().settings; saveReferralSettings({ ...s,milestones:s.milestones.map(m => m.invites===10 ? {...m,bonus:150} : m) }); expect(getReferralStore().settings.milestones.find(m=>m.invites===10)?.bonus).toBe(150); });
+  it("disables referral sharing", () => { saveReferralSettings({ ...getReferralStore().settings,linksEnabled:false }); expect(canShareReferral(getReferralStore().settings)).toBe(false); });
+  it("disables all referral commission when system OFF", () => { saveReferralSettings({ ...getReferralStore().settings,enabled:false }); expect(effectiveRate(getReferralStore().settings,1)).toBe(0); expect(canShareReferral(getReferralStore().settings)).toBe(false); });
+  it("retains direct commission with multi-level OFF", () => { saveReferralSettings({ ...getReferralStore().settings,multiLevel:false }); expect(effectiveRate(getReferralStore().settings,1)).toBe(12); expect(effectiveRate(getReferralStore().settings,2)).toBe(0); expect(effectiveRate(getReferralStore().settings,3)).toBe(0); });
+  it("rejects commission totals above 100%", () => { expect(()=>saveReferralSettings({ ...getReferralStore().settings,rates:[80,20,5] })).toThrow(); });
+  it("approves pending sample rewards only once", () => { decideRewards(["RW-1"],"Approved",""); expect(getReferralStore().requests.find(r=>r.id==="RW-1")?.status).toBe("Approved"); expect(()=>decideRewards(["RW-1"],"Rejected","")).toThrow(); });
+  it("rejects rewards and enforces rewards OFF", () => { decideRewards(["RW-1"],"Rejected","Invalid sample request"); expect(getReferralStore().requests.find(r=>r.id==="RW-1")?.status).toBe("Rejected"); saveReferralSettings({ ...getReferralStore().settings,rewardsEnabled:false }); expect(()=>decideRewards(["RW-2"],"Approved","")).toThrow("disabled"); });
+  it("updates user referral status in bulk", () => { updateReferralUsers([1,2],"Deactivate"); expect(getReferralStore().users.filter(u=>[1,2].includes(u.id)).every(u=>!u.active)).toBe(true); });
+  it("validates promo codes", () => { savePromo({code:"BONUS25",amount:25,active:true}); expect(getReferralStore().promos.find(p=>p.code==="BONUS25")?.amount).toBe(25); expect(()=>savePromo({code:"BONUS25",amount:25,active:true})).toThrow(); });
+});

@@ -1,0 +1,7 @@
+# Background worker (forwarding queue + scheduler). Koyeb: service type Worker, Dockerfile path = Dockerfile.worker.
+FROM node:22-slim
+WORKDIR /app
+ENV NODE_ENV=production
+RUN npm init -y >/dev/null && npm install --no-audit --no-fund mongodb@^7 teleproto@1.234.0 @js-temporal/polyfill@0.5.1
+COPY worker ./worker
+CMD ["node", "worker/worker.mjs"]

@@ -1,0 +1,28 @@
+import { beforeEach, describe, expect, it } from "vitest";
+import { defaultSettings, resetAppSettingsStore, saveAppSettings, getAppSettings, blockedReason, routeFeatures, effectiveLimits, canCreateAccount, canCreateGroup, safeForwardDelay, settingsSchema } from "./app-settings-store";
+beforeEach(resetAppSettingsStore);
+describe("shared App Settings", () => {
+  it("saves App Name and description for the Mini App", () => { saveAppSettings({ ...defaultSettings, name: "Ads Farming", description: "My Telegram Mini App" }, ["free"]); expect(getAppSettings().name).toBe("Ads Farming"); expect(getAppSettings().description).toBe("My Telegram Mini App"); });
+  it("saves bot and support/channel/group HTTPS links", () => { saveAppSettings({ ...defaultSettings, botUsername: "@AdsFarming_bot", supportLink: "https://t.me/AdsFarming_bot?start=help", channelLink: "https://t.me/channel", groupLink: "https://t.me/group" }, ["free"]); expect(getAppSettings().supportLink).toBe("https://t.me/AdsFarming_bot?start=help"); expect(getAppSettings().channelLink).toBe("https://t.me/channel"); expect(getAppSettings().groupLink).toBe("https://t.me/group"); });
+  it("saves language timezone and default active subscription plan", () => { saveAppSettings({ ...defaultSettings, language: "hi", timezone: "UTC", defaultPlan: "basic" }, ["free", "basic"]); expect(getAppSettings().language).toBe("hi"); expect(getAppSettings().timezone).toBe("UTC"); expect(getAppSettings().defaultPlan).toBe("basic"); });
+  it("rejects inactive or missing default plans", () => { expect(() => saveAppSettings({ ...defaultSettings, defaultPlan: "pro" }, ["free"])).toThrow("active plan"); });
+  it.each(Object.entries(routeFeatures))("blocks disabled feature on direct page %s", (path, feature) => { expect(blockedReason(path, { ...defaultSettings, features: { ...defaultSettings.features, [feature]: false } })).toBe("feature"); });
+  it("maintenance blocks all Mini App pages with the saved message", () => { saveAppSettings({ ...defaultSettings, maintenance: true, maintenanceMessage: "आज maintenance है" }, ["free"]); expect(blockedReason("/", getAppSettings())).toBe("maintenance"); expect(blockedReason("/profile", getAppSettings())).toBe("maintenance"); expect(getAppSettings().maintenanceMessage).toBe("आज maintenance है"); });
+  it.each(["/admin", "/admin/app-settings", "/users"])("maintenance never locks Owner preview %s", path => { expect(blockedReason(path, { ...defaultSettings, maintenance: true })).toBeNull(); });
+  it("account creation permission blocks new accounts", () => { expect(canCreateAccount({ ...defaultSettings, accountCreation: false }, 0)).toBe(false); });
+  it("group creation permission blocks new groups", () => { expect(canCreateGroup({ ...defaultSettings, groupCreation: false }, 0)).toBe(false); });
+  it("maximum account cap blocks at limit, not below", () => { expect(canCreateAccount({ ...defaultSettings, maxAccounts: 2 }, 2)).toBe(false); expect(canCreateAccount({ ...defaultSettings, maxAccounts: 2 }, 1)).toBe(true); });
+  it("maximum group cap blocks at limit, not below", () => { expect(canCreateGroup({ ...defaultSettings, maxGroups: 3 }, 3)).toBe(false); expect(canCreateGroup({ ...defaultSettings, maxGroups: 3 }, 2)).toBe(true); });
+  it("global caps cannot enlarge existing plan limits", () => { expect(effectiveLimits(defaultSettings, { accounts: 1, groups: 10, daily: 50, monthly: 100 })).toEqual({ accounts: 1, groups: 10, daily: 50, monthly: 100 }); });
+  it("daily global limit reduces the plan allowance", () => { expect(effectiveLimits({ ...defaultSettings, dailyForwards: 20, maxAccounts: 2, maxGroups: 3 }, { accounts: 50, groups: 100, daily: 1000, monthly: 99999 })).toEqual({ accounts: 2, groups: 3, daily: 20, monthly: 30000 }); });
+  it("configured forwarding delay never shortens API limits", () => { expect(safeForwardDelay({ ...defaultSettings, delaySeconds: 2 }, 5000, 0, 100)).toBe(5000); });
+  it("FloodWait takes priority over configured speed", () => { expect(safeForwardDelay(defaultSettings, 1000, 31000, 1000)).toBe(30000); });
+  it("registration status is retained without creating accounts", () => { saveAppSettings({ ...defaultSettings, registration: false }, ["free"]); expect(getAppSettings().registration).toBe(false); });
+  it("reset restores default configuration", () => { saveAppSettings({ ...defaultSettings, name: "Changed" }, ["free"]); resetAppSettingsStore(); expect(getAppSettings()).toEqual(defaultSettings); });
+  it("force join requires at least one link", () => { expect(settingsSchema.safeParse({ ...defaultSettings, forceJoin: true }).success).toBe(false); });
+  it("stores required join links without claiming verified membership", () => { saveAppSettings({ ...defaultSettings, forceJoin: true, forceChannel: "https://t.me/channel" }, ["free"]); expect(getAppSettings().forceChannel).toBe("https://t.me/channel"); });
+  it.each(["javascript:alert(1)", "http://example.com", "https://user:password@example.com"])("rejects unsafe link %s", supportLink => { expect(settingsSchema.safeParse({ ...defaultSettings, supportLink }).success).toBe(false); });
+  it("rejects invalid timezone", () => { expect(settingsSchema.safeParse({ ...defaultSettings, timezone: "Fake/City" }).success).toBe(false); });
+  it("rejects a zero delay", () => { expect(settingsSchema.safeParse({ ...defaultSettings, delaySeconds: 0 }).success).toBe(false); });
+  it("system notifications off blocks the notifications preview", () => { expect(blockedReason("/notifications", { ...defaultSettings, systemNotifications: false })).toBe("feature"); });
+});
