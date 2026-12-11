@@ -14,3 +14,6 @@ Steps 1–17 remain intact. No Step 19 work.
 - [ ] Update OWNER_TELEGRAM_ID, SESSION_SECRET, TELEGRAM_BOT_TOKEN, TELEGRAM_WEBHOOK_SECRET: secure form declined; awaiting values entered directly in Koyeb (or Lovable Project Settings > Secrets for preview).
 - [x] Give Koyeb web/worker env var placement and post-deploy db-init/webhook steps for GitHub-based hosting.
 - [x] Restore Owner Logs list, CSV export and summary/retention API routes; 13 tests and preview build pass.
+- [ ] Diagnose Telegram phone login: inspect real Koyeb Worker logs and capture the exact Telegram RPC error.
+- [ ] Audit sendCode, code/hash verification, 2FA, session persistence and QR parity; implement only the root-cause fix.
+- [ ] Surface safe exact errors in Mini App and Owner Panel; run targeted tests and report whether real Telegram login was tested.
