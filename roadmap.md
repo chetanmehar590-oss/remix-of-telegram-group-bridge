@@ -1,5 +1,11 @@
 # Current roadmap — Step 18 integration audit
 
+## Automatic account dialog discovery
+- [x] Add durable, account-scoped, fully paginated discovery after authorization and periodic resync with safe retries.
+- [x] Add scoped manual Sync Now, persisted progress, and discovered dialogs to both existing group managers without changing forwarding permissions.
+- [x] Run automated tests (96 worker / 130 app) and signed-out desktop/mobile checks; report: TELEGRAM-DISCOVERY-REPORT.md.
+- [ ] Verify live discovery and manual sync with multiple real authorized Telegram accounts: blocked by unavailable MongoDB/MTProto credentials and Koyeb access; signed-in Owner screen is also unverified.
+
 - [x] Replace external backup storage with bounded encrypted MongoDB files; preserve validation, restore safety, Owner-only downloads and the existing screen.
 - [x] Remove external storage dependency/configuration; update deployment guidance; 574 app + 70 worker tests and phone/desktop download checks passed. Report: MONGODB-BACKUP-REPORT.md.
 

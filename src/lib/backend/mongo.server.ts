@@ -34,6 +34,8 @@ export const indexSpecs: Record<string, { key: Record<string, 1 | -1 | "text">; 
   groups: [{ key: { user_id: 1, telegram_chat_id: 1 }, unique: true, sparse: true }, { key: { user_id: 1, created_at: -1 } }, { key: { is_active: 1, access_enabled: 1, connection_status: 1 } }, { key: { username: 1 } }, { key: { telegram_chat_id: 1 } }],
   telegram_accounts: [{ key: { user_id: 1, created_at: -1 } }, { key: { telegram_user_id: 1 }, unique: true, sparse: true }, { key: { telegram_username: 1 } }, { key: { assigned_user_id: 1 } }, { key: { connection_status: 1, last_checked_at: 1 } }],
   telegram_account_jobs: [{ key: { account_id: 1, status: 1 } }, { key: { actor_id: 1, created_at: -1 } }],
+  telegram_account_dialogs: [{ key: { account_id: 1, telegram_chat_id: 1 }, unique: true }, { key: { user_id: 1, account_id: 1, title: 1 } }, { key: { account_id: 1, seen_run: 1 } }],
+  telegram_dialog_syncs: [{ key: { status: 1, next_attempt_at: 1, lease_until: 1 } }, { key: { user_id: 1, next_sync_at: 1 } }],
   forwarding_tasks: [{ key: { ownerTelegramId: 1, status: 1 } }, { key: { schemaVersion: 1, status: 1, nextAttemptAt: 1, lockedUntil: 1 } }, { key: { ownerTelegramId: 1, idempotencyKey: 1 }, unique: true, partialFilterExpression: { idempotencyKey: { $type: 'string' } } }],
   forwarding_queue: [{ key: { taskId: 1, targetChatId: 1, sourceMessageKey: 1 }, unique: true }, { key: { taskId: 1, status: 1, sequence: 1 } }, { key: { status: 1, leaseUntil: 1, nextAttemptAt: 1 } }, { key: { ownerTelegramId: 1, sentAt: -1 } }],
   forwarding_logs: [{ key: { taskId: 1, createdAt: -1 } }, { key: { ownerTelegramId: 1, createdAt: -1 } }, { key: { createdAt: -1 } }, { key: { status: 1, createdAt: -1 } }, { key: { dedupe_key: 1 }, unique: true, sparse: true }],

@@ -7,6 +7,7 @@ import { useGroupState, sourceGroups, forwardingGroups, saveManagedGroup, patchM
 
 import { useAppSettings } from "@/lib/app-settings-store";
 import { AppMenu } from "@/components/AppMenu";
+import { DialogDiscovery } from "@/components/DialogDiscovery";
 
 export const Route = createFileRoute("/groups")({
   head: () => ({
@@ -104,6 +105,7 @@ function GroupsPage() {
           <input ref={fileRef} type="file" accept=".csv" hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) void importCsv(f); e.target.value = ""; }} />
         </div>
 
+        <DialogDiscovery />
         <section className="space-y-2">
           {(error || state.error) && <p role="alert" className="text-sm text-destructive">{error || state.error}</p>}{info && <p role="status" className="text-sm text-muted-foreground">{info}</p>}
           {rows.length === 0 && <p className="glass rounded-xl p-6 text-center text-sm text-muted-foreground">No groups found</p>}

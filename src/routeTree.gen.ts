@@ -93,6 +93,7 @@ import { Route as ApiAdminGatewaysIndexRouteImport } from './routes/api/admin/ga
 import { Route as ApiAdminGatewaysKeyRouteImport } from './routes/api/admin/gateways/$key'
 import { Route as ApiAdminGroupsIndexRouteImport } from './routes/api/admin/groups/index'
 import { Route as ApiAdminGroupsIdRouteImport } from './routes/api/admin/groups/$id'
+import { Route as ApiAdminGroupsDiscoveryRouteImport } from './routes/api/admin/groups/discovery'
 import { Route as ApiAdminGroupsExportRouteImport } from './routes/api/admin/groups/export'
 import { Route as ApiAdminGroupsLimitsRouteImport } from './routes/api/admin/groups/limits'
 import { Route as ApiAdminLogsIndexRouteImport } from './routes/api/admin/logs/index'
@@ -134,6 +135,7 @@ import { Route as ApiMeForwardingIdRouteImport } from './routes/api/me/forwardin
 import { Route as ApiMeForwardingSettingsRouteImport } from './routes/api/me/forwarding/settings'
 import { Route as ApiMeGroupsIndexRouteImport } from './routes/api/me/groups/index'
 import { Route as ApiMeGroupsIdRouteImport } from './routes/api/me/groups/$id'
+import { Route as ApiMeGroupsDiscoveryRouteImport } from './routes/api/me/groups/discovery'
 import { Route as ApiMeGroupsExportRouteImport } from './routes/api/me/groups/export'
 import { Route as ApiMeNotificationsIndexRouteImport } from './routes/api/me/notifications/index'
 import { Route as ApiMeNotificationsIdRouteImport } from './routes/api/me/notifications/$id'
@@ -617,6 +619,11 @@ const ApiAdminGroupsIdRoute = ApiAdminGroupsIdRouteImport.update({
   path: '/api/admin/groups/$id',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiAdminGroupsDiscoveryRoute = ApiAdminGroupsDiscoveryRouteImport.update({
+  id: '/api/admin/groups/discovery',
+  path: '/api/admin/groups/discovery',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiAdminGroupsExportRoute = ApiAdminGroupsExportRouteImport.update({
   id: '/api/admin/groups/export',
   path: '/api/admin/groups/export',
@@ -829,6 +836,11 @@ const ApiMeGroupsIndexRoute = ApiMeGroupsIndexRouteImport.update({
 const ApiMeGroupsIdRoute = ApiMeGroupsIdRouteImport.update({
   id: '/api/me/groups/$id',
   path: '/api/me/groups/$id',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiMeGroupsDiscoveryRoute = ApiMeGroupsDiscoveryRouteImport.update({
+  id: '/api/me/groups/discovery',
+  path: '/api/me/groups/discovery',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiMeGroupsExportRoute = ApiMeGroupsExportRouteImport.update({
@@ -1194,6 +1206,7 @@ export interface FileRoutesByFullPath {
   '/api/admin/forwarding/settings': typeof ApiAdminForwardingSettingsRoute
   '/api/admin/gateways/$key': typeof ApiAdminGatewaysKeyRoute
   '/api/admin/groups/$id': typeof ApiAdminGroupsIdRoute
+  '/api/admin/groups/discovery': typeof ApiAdminGroupsDiscoveryRoute
   '/api/admin/groups/export': typeof ApiAdminGroupsExportRoute
   '/api/admin/groups/limits': typeof ApiAdminGroupsLimitsRoute
   '/api/admin/logs/export': typeof ApiAdminLogsExportRoute
@@ -1225,6 +1238,7 @@ export interface FileRoutesByFullPath {
   '/api/me/forwarding/$id': typeof ApiMeForwardingIdRoute
   '/api/me/forwarding/settings': typeof ApiMeForwardingSettingsRoute
   '/api/me/groups/$id': typeof ApiMeGroupsIdRoute
+  '/api/me/groups/discovery': typeof ApiMeGroupsDiscoveryRoute
   '/api/me/groups/export': typeof ApiMeGroupsExportRoute
   '/api/me/notifications/$id': typeof ApiMeNotificationsIdRoute
   '/api/me/notifications/preferences': typeof ApiMeNotificationsPreferencesRoute
@@ -1371,6 +1385,7 @@ export interface FileRoutesByTo {
   '/api/admin/forwarding/settings': typeof ApiAdminForwardingSettingsRoute
   '/api/admin/gateways/$key': typeof ApiAdminGatewaysKeyRoute
   '/api/admin/groups/$id': typeof ApiAdminGroupsIdRoute
+  '/api/admin/groups/discovery': typeof ApiAdminGroupsDiscoveryRoute
   '/api/admin/groups/export': typeof ApiAdminGroupsExportRoute
   '/api/admin/groups/limits': typeof ApiAdminGroupsLimitsRoute
   '/api/admin/logs/export': typeof ApiAdminLogsExportRoute
@@ -1402,6 +1417,7 @@ export interface FileRoutesByTo {
   '/api/me/forwarding/$id': typeof ApiMeForwardingIdRoute
   '/api/me/forwarding/settings': typeof ApiMeForwardingSettingsRoute
   '/api/me/groups/$id': typeof ApiMeGroupsIdRoute
+  '/api/me/groups/discovery': typeof ApiMeGroupsDiscoveryRoute
   '/api/me/groups/export': typeof ApiMeGroupsExportRoute
   '/api/me/notifications/$id': typeof ApiMeNotificationsIdRoute
   '/api/me/notifications/preferences': typeof ApiMeNotificationsPreferencesRoute
@@ -1549,6 +1565,7 @@ export interface FileRoutesById {
   '/api/admin/forwarding/settings': typeof ApiAdminForwardingSettingsRoute
   '/api/admin/gateways/$key': typeof ApiAdminGatewaysKeyRoute
   '/api/admin/groups/$id': typeof ApiAdminGroupsIdRoute
+  '/api/admin/groups/discovery': typeof ApiAdminGroupsDiscoveryRoute
   '/api/admin/groups/export': typeof ApiAdminGroupsExportRoute
   '/api/admin/groups/limits': typeof ApiAdminGroupsLimitsRoute
   '/api/admin/logs/export': typeof ApiAdminLogsExportRoute
@@ -1580,6 +1597,7 @@ export interface FileRoutesById {
   '/api/me/forwarding/$id': typeof ApiMeForwardingIdRoute
   '/api/me/forwarding/settings': typeof ApiMeForwardingSettingsRoute
   '/api/me/groups/$id': typeof ApiMeGroupsIdRoute
+  '/api/me/groups/discovery': typeof ApiMeGroupsDiscoveryRoute
   '/api/me/groups/export': typeof ApiMeGroupsExportRoute
   '/api/me/notifications/$id': typeof ApiMeNotificationsIdRoute
   '/api/me/notifications/preferences': typeof ApiMeNotificationsPreferencesRoute
@@ -1728,6 +1746,7 @@ export interface FileRouteTypes {
     | '/api/admin/forwarding/settings'
     | '/api/admin/gateways/$key'
     | '/api/admin/groups/$id'
+    | '/api/admin/groups/discovery'
     | '/api/admin/groups/export'
     | '/api/admin/groups/limits'
     | '/api/admin/logs/export'
@@ -1759,6 +1778,7 @@ export interface FileRouteTypes {
     | '/api/me/forwarding/$id'
     | '/api/me/forwarding/settings'
     | '/api/me/groups/$id'
+    | '/api/me/groups/discovery'
     | '/api/me/groups/export'
     | '/api/me/notifications/$id'
     | '/api/me/notifications/preferences'
@@ -1905,6 +1925,7 @@ export interface FileRouteTypes {
     | '/api/admin/forwarding/settings'
     | '/api/admin/gateways/$key'
     | '/api/admin/groups/$id'
+    | '/api/admin/groups/discovery'
     | '/api/admin/groups/export'
     | '/api/admin/groups/limits'
     | '/api/admin/logs/export'
@@ -1936,6 +1957,7 @@ export interface FileRouteTypes {
     | '/api/me/forwarding/$id'
     | '/api/me/forwarding/settings'
     | '/api/me/groups/$id'
+    | '/api/me/groups/discovery'
     | '/api/me/groups/export'
     | '/api/me/notifications/$id'
     | '/api/me/notifications/preferences'
@@ -2082,6 +2104,7 @@ export interface FileRouteTypes {
     | '/api/admin/forwarding/settings'
     | '/api/admin/gateways/$key'
     | '/api/admin/groups/$id'
+    | '/api/admin/groups/discovery'
     | '/api/admin/groups/export'
     | '/api/admin/groups/limits'
     | '/api/admin/logs/export'
@@ -2113,6 +2136,7 @@ export interface FileRouteTypes {
     | '/api/me/forwarding/$id'
     | '/api/me/forwarding/settings'
     | '/api/me/groups/$id'
+    | '/api/me/groups/discovery'
     | '/api/me/groups/export'
     | '/api/me/notifications/$id'
     | '/api/me/notifications/preferences'
@@ -2259,6 +2283,7 @@ export interface RootRouteChildren {
   ApiAdminForwardingSettingsRoute: typeof ApiAdminForwardingSettingsRoute
   ApiAdminGatewaysKeyRoute: typeof ApiAdminGatewaysKeyRoute
   ApiAdminGroupsIdRoute: typeof ApiAdminGroupsIdRoute
+  ApiAdminGroupsDiscoveryRoute: typeof ApiAdminGroupsDiscoveryRoute
   ApiAdminGroupsExportRoute: typeof ApiAdminGroupsExportRoute
   ApiAdminGroupsLimitsRoute: typeof ApiAdminGroupsLimitsRoute
   ApiAdminLogsExportRoute: typeof ApiAdminLogsExportRoute
@@ -2290,6 +2315,7 @@ export interface RootRouteChildren {
   ApiMeForwardingIdRoute: typeof ApiMeForwardingIdRoute
   ApiMeForwardingSettingsRoute: typeof ApiMeForwardingSettingsRoute
   ApiMeGroupsIdRoute: typeof ApiMeGroupsIdRoute
+  ApiMeGroupsDiscoveryRoute: typeof ApiMeGroupsDiscoveryRoute
   ApiMeGroupsExportRoute: typeof ApiMeGroupsExportRoute
   ApiMeNotificationsIdRoute: typeof ApiMeNotificationsIdRoute
   ApiMeNotificationsPreferencesRoute: typeof ApiMeNotificationsPreferencesRoute
@@ -2930,6 +2956,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiAdminGroupsIdRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/admin/groups/discovery': {
+      id: '/api/admin/groups/discovery'
+      path: '/api/admin/groups/discovery'
+      fullPath: '/api/admin/groups/discovery'
+      preLoaderRoute: typeof ApiAdminGroupsDiscoveryRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/admin/groups/export': {
       id: '/api/admin/groups/export'
       path: '/api/admin/groups/export'
@@ -3215,6 +3248,13 @@ declare module '@tanstack/react-router' {
       path: '/api/me/groups/$id'
       fullPath: '/api/me/groups/$id'
       preLoaderRoute: typeof ApiMeGroupsIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/me/groups/discovery': {
+      id: '/api/me/groups/discovery'
+      path: '/api/me/groups/discovery'
+      fullPath: '/api/me/groups/discovery'
+      preLoaderRoute: typeof ApiMeGroupsDiscoveryRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/me/groups/export': {
@@ -3847,6 +3887,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiAdminForwardingSettingsRoute: ApiAdminForwardingSettingsRoute,
   ApiAdminGatewaysKeyRoute: ApiAdminGatewaysKeyRoute,
   ApiAdminGroupsIdRoute: ApiAdminGroupsIdRoute,
+  ApiAdminGroupsDiscoveryRoute: ApiAdminGroupsDiscoveryRoute,
   ApiAdminGroupsExportRoute: ApiAdminGroupsExportRoute,
   ApiAdminGroupsLimitsRoute: ApiAdminGroupsLimitsRoute,
   ApiAdminLogsExportRoute: ApiAdminLogsExportRoute,
@@ -3878,6 +3919,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiMeForwardingIdRoute: ApiMeForwardingIdRoute,
   ApiMeForwardingSettingsRoute: ApiMeForwardingSettingsRoute,
   ApiMeGroupsIdRoute: ApiMeGroupsIdRoute,
+  ApiMeGroupsDiscoveryRoute: ApiMeGroupsDiscoveryRoute,
   ApiMeGroupsExportRoute: ApiMeGroupsExportRoute,
   ApiMeNotificationsIdRoute: ApiMeNotificationsIdRoute,
   ApiMeNotificationsPreferencesRoute: ApiMeNotificationsPreferencesRoute,

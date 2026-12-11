@@ -53,6 +53,8 @@ test('worker claims a queued web job, publishes the QR, then saves a verified en
   await until(() => job().status === 'completed');
   assert.equal(account().connection_status, 'connected');
   assert.equal(account().telegram_user_id, 999);
+  assert.ok(account().discovery_requested_at instanceof Date);
+  assert.equal(account().discovery_registered, true);
   assert.ok(account().encrypted_session_reference && !String(account().encrypted_session_reference).includes('session-string'));
   assert.equal(job().qr_url, undefined);
   await runner.close();
@@ -130,6 +132,8 @@ test('phone login: worker sends the code request, waits for the user code, then 
   job().encrypted_challenge = await encryptSession('24680', key, `code:${jobId}`);
   await until(() => job().status === 'completed');
   assert.equal(account().telegram_user_id, 777);
+  assert.ok(account().discovery_requested_at instanceof Date);
+  assert.equal(account().discovery_registered, true);
   assert.equal(job().encrypted_phone, undefined);
   await runner.close();
 });

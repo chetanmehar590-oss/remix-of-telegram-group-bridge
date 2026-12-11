@@ -3,6 +3,7 @@ import { useRef, useState } from "react";
 import { Users, Megaphone, Link2, Send, ShieldCheck, List, UserPlus, Layers, RefreshCw, Search, Plus, Pencil, Trash2, Download, Upload, Check, X } from "lucide-react";
 import { AdminShell } from "@/components/AdminShell";
 import { Button } from "@/components/ui/button";
+import { DialogDiscovery } from "@/components/DialogDiscovery";
 import { apiFetch } from "@/lib/api-client";
 import { downloadFile } from "@/lib/admin-demo";
 import { useGroupState, syncManagedGroups, fetchGroupCatalogue, saveManagedGroup, patchManagedGroups, deleteManagedGroups, groupCsv, importManagedGroups, type ManagedGroup } from "@/lib/group-store";
@@ -60,6 +61,7 @@ function GroupsManager() {
     <nav className="flex flex-wrap gap-2" aria-label="Group management views">{views.map((v, i) => { const Icon = icons[i] ?? List; return <Button key={v} variant="outline" className={view === v ? "btn-glow" : "glass"} onClick={() => setView(v)}><Icon />{v}{v === "All" ? ` (${groups.length})` : ""}</Button>; })}<Button variant="outline" disabled={busy} onClick={() => void attempt(async () => { const result = await syncManagedGroups(selected.size ? [...selected] : list.map(g => g.id)); setNotice(`${result.changed} connections verified`); if (result.errors.length) throw new Error(result.errors.join("; ")); })}><RefreshCw />Refresh & Sync</Button></nav>
     {notice && <p role="status" className="border-l-2 border-success px-3 py-2 text-sm">{notice}</p>}
     {(error || state.error) && <p role="alert" className="break-words border-l-2 border-destructive px-3 py-2 text-sm">{error || state.error}</p>}
+    <DialogDiscovery owner />
     <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_300px]">
       <section className="min-w-0 space-y-3">
         <div className="flex flex-wrap gap-2"><Button className="btn-glow" onClick={() => { setDraft(blank()); setEditingId(undefined); setGroupLimit(""); setActivity([]); setError(""); }}><Plus />Add Group / Channel</Button>

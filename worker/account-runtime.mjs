@@ -95,11 +95,11 @@ export async function failAccount(db, account, error, shown) {
   }
   await db.collection('system_logs').insertOne({ source: 'accounts', level: 'error', message, meta: { accountId: String(account._id) }, createdAt: new Date() });
 }
-export async function leaseAccount(db, id, owner, ms = 60000) {
+export async function leaseAccount(db, id, owner, ms = 60000, now = Date.now()) {
   return db.collection('telegram_accounts').findOneAndUpdate({ _id: new ObjectId(id), $and: [
-    { $or: [{ lease_until: { $exists: false } }, { lease_until: { $lte: new Date() } }, { lease_owner: owner }] },
-    { $or: [{ next_available_at: { $exists: false } }, { next_available_at: { $lte: new Date() } }] }
-  ] }, { $set: { lease_owner: owner, lease_until: new Date(Date.now() + ms) } }, { returnDocument: 'after' });
+    { $or: [{ lease_until: { $exists: false } }, { lease_until: { $lte: new Date(now) } }, { lease_owner: owner }] },
+    { $or: [{ next_available_at: { $exists: false } }, { next_available_at: { $lte: new Date(now) } }] }
+  ] }, { $set: { lease_owner: owner, lease_until: new Date(now + ms) } }, { returnDocument: 'after' });
 }
 export async function releaseAccount(db, id, owner) {
   await db.collection('telegram_accounts').updateOne({ _id: new ObjectId(id), lease_owner: owner }, { $unset: { lease_owner: '', lease_until: '' } });
@@ -181,7 +181,7 @@ async function runJob(db, job, workerId, controller = new AbortController(), dep
         }
         const result = await accounts.updateOne({ _id: account._id, lease_owner: lease, connection_status: { $nin: ['revoking'] }, removed_at: { $exists: false } }, { $set: {
           telegram_user_id: telegramId, telegram_username: me.username ?? '', first_name: me.firstName ?? '', last_name: me.lastName ?? '', encrypted_session_reference: encrypted,
-          connection_status: 'connected', account_status: 'active', last_checked_at: new Date(), last_active_at: new Date(), last_error: '', updated_at: new Date(),
+          connection_status: 'connected', account_status: 'active', last_checked_at: new Date(), last_active_at: new Date(), last_error: '', updated_at: new Date(), discovery_requested_at: new Date(), discovery_registered: true,
         } }, { session });
         if (!result.matchedCount) throw new Error('Authorization cancelled');
         await db.collection('activity_logs').insertOne({ telegramId: job.actor_id, action: 'account:authorization:verified', meta: { accountId: job.account_id }, createdAt: new Date() }, { session });
