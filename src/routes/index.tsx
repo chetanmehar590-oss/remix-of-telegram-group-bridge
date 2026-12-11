@@ -178,7 +178,7 @@ function Index() {
           <textarea maxLength={4096} aria-label="Forwarding message" value={msg} onChange={(e) => setMsg(e.target.value)} placeholder="Write your message..." rows={2}
             className="w-full resize-none rounded-xl border border-border bg-input/40 p-3 text-sm outline-hidden focus:border-primary" />
           <div className="flex flex-wrap items-center gap-3">
-            {[Bold, Italic, Underline, Link2, Unlink, Smile].map((I, i) => <Button key={i} variant="ghost" size="icon" title="Plain text forwarding" aria-label="format" className="size-5 min-w-0 p-0 text-muted-foreground hover:text-foreground"><I className="size-5" /></Button>)}
+            {[Bold, Italic, Underline, Link2, Unlink, Smile].map((I, i) => <Button key={i} variant="ghost" size="icon" disabled title="Formatting is not supported yet — messages are sent as plain text" aria-label="Formatting (not supported yet)" className="size-5 min-w-0 p-0 text-muted-foreground hover:text-foreground"><I className="size-5" /></Button>)}
             <Link to="/settings" className="glass ml-auto rounded-xl px-3 py-1.5 text-sm">Settings</Link>
             {settings.features.templates && <MiniTemplatePicker onChoose={text => setMsg(text)} />}
           </div>
