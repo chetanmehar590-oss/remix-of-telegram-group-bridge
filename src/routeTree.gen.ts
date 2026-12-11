@@ -95,6 +95,9 @@ import { Route as ApiAdminGroupsIndexRouteImport } from './routes/api/admin/grou
 import { Route as ApiAdminGroupsIdRouteImport } from './routes/api/admin/groups/$id'
 import { Route as ApiAdminGroupsExportRouteImport } from './routes/api/admin/groups/export'
 import { Route as ApiAdminGroupsLimitsRouteImport } from './routes/api/admin/groups/limits'
+import { Route as ApiAdminLogsIndexRouteImport } from './routes/api/admin/logs/index'
+import { Route as ApiAdminLogsExportRouteImport } from './routes/api/admin/logs/export'
+import { Route as ApiAdminLogsSummaryRouteImport } from './routes/api/admin/logs/summary'
 import { Route as ApiAdminNotificationsIndexRouteImport } from './routes/api/admin/notifications/index'
 import { Route as ApiAdminNotificationsIdRouteImport } from './routes/api/admin/notifications/$id'
 import { Route as ApiAdminNotificationsAudienceRouteImport } from './routes/api/admin/notifications/audience'
@@ -622,6 +625,21 @@ const ApiAdminGroupsExportRoute = ApiAdminGroupsExportRouteImport.update({
 const ApiAdminGroupsLimitsRoute = ApiAdminGroupsLimitsRouteImport.update({
   id: '/api/admin/groups/limits',
   path: '/api/admin/groups/limits',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiAdminLogsIndexRoute = ApiAdminLogsIndexRouteImport.update({
+  id: '/api/admin/logs/',
+  path: '/api/admin/logs/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiAdminLogsExportRoute = ApiAdminLogsExportRouteImport.update({
+  id: '/api/admin/logs/export',
+  path: '/api/admin/logs/export',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiAdminLogsSummaryRoute = ApiAdminLogsSummaryRouteImport.update({
+  id: '/api/admin/logs/summary',
+  path: '/api/admin/logs/summary',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiAdminNotificationsIndexRoute =
@@ -1178,6 +1196,8 @@ export interface FileRoutesByFullPath {
   '/api/admin/groups/$id': typeof ApiAdminGroupsIdRoute
   '/api/admin/groups/export': typeof ApiAdminGroupsExportRoute
   '/api/admin/groups/limits': typeof ApiAdminGroupsLimitsRoute
+  '/api/admin/logs/export': typeof ApiAdminLogsExportRoute
+  '/api/admin/logs/summary': typeof ApiAdminLogsSummaryRoute
   '/api/admin/notifications/$id': typeof ApiAdminNotificationsIdRouteWithChildren
   '/api/admin/notifications/audience': typeof ApiAdminNotificationsAudienceRoute
   '/api/admin/notifications/media': typeof ApiAdminNotificationsMediaRoute
@@ -1224,6 +1244,7 @@ export interface FileRoutesByFullPath {
   '/api/admin/forwarding/': typeof ApiAdminForwardingIndexRoute
   '/api/admin/gateways/': typeof ApiAdminGatewaysIndexRoute
   '/api/admin/groups/': typeof ApiAdminGroupsIndexRoute
+  '/api/admin/logs/': typeof ApiAdminLogsIndexRoute
   '/api/admin/notifications/': typeof ApiAdminNotificationsIndexRoute
   '/api/admin/plans/': typeof ApiAdminPlansIndexRoute
   '/api/admin/referrals/': typeof ApiAdminReferralsIndexRoute
@@ -1352,6 +1373,8 @@ export interface FileRoutesByTo {
   '/api/admin/groups/$id': typeof ApiAdminGroupsIdRoute
   '/api/admin/groups/export': typeof ApiAdminGroupsExportRoute
   '/api/admin/groups/limits': typeof ApiAdminGroupsLimitsRoute
+  '/api/admin/logs/export': typeof ApiAdminLogsExportRoute
+  '/api/admin/logs/summary': typeof ApiAdminLogsSummaryRoute
   '/api/admin/notifications/$id': typeof ApiAdminNotificationsIdRouteWithChildren
   '/api/admin/notifications/audience': typeof ApiAdminNotificationsAudienceRoute
   '/api/admin/notifications/media': typeof ApiAdminNotificationsMediaRoute
@@ -1398,6 +1421,7 @@ export interface FileRoutesByTo {
   '/api/admin/forwarding': typeof ApiAdminForwardingIndexRoute
   '/api/admin/gateways': typeof ApiAdminGatewaysIndexRoute
   '/api/admin/groups': typeof ApiAdminGroupsIndexRoute
+  '/api/admin/logs': typeof ApiAdminLogsIndexRoute
   '/api/admin/notifications': typeof ApiAdminNotificationsIndexRoute
   '/api/admin/plans': typeof ApiAdminPlansIndexRoute
   '/api/admin/referrals': typeof ApiAdminReferralsIndexRoute
@@ -1527,6 +1551,8 @@ export interface FileRoutesById {
   '/api/admin/groups/$id': typeof ApiAdminGroupsIdRoute
   '/api/admin/groups/export': typeof ApiAdminGroupsExportRoute
   '/api/admin/groups/limits': typeof ApiAdminGroupsLimitsRoute
+  '/api/admin/logs/export': typeof ApiAdminLogsExportRoute
+  '/api/admin/logs/summary': typeof ApiAdminLogsSummaryRoute
   '/api/admin/notifications/$id': typeof ApiAdminNotificationsIdRouteWithChildren
   '/api/admin/notifications/audience': typeof ApiAdminNotificationsAudienceRoute
   '/api/admin/notifications/media': typeof ApiAdminNotificationsMediaRoute
@@ -1573,6 +1599,7 @@ export interface FileRoutesById {
   '/api/admin/forwarding/': typeof ApiAdminForwardingIndexRoute
   '/api/admin/gateways/': typeof ApiAdminGatewaysIndexRoute
   '/api/admin/groups/': typeof ApiAdminGroupsIndexRoute
+  '/api/admin/logs/': typeof ApiAdminLogsIndexRoute
   '/api/admin/notifications/': typeof ApiAdminNotificationsIndexRoute
   '/api/admin/plans/': typeof ApiAdminPlansIndexRoute
   '/api/admin/referrals/': typeof ApiAdminReferralsIndexRoute
@@ -1703,6 +1730,8 @@ export interface FileRouteTypes {
     | '/api/admin/groups/$id'
     | '/api/admin/groups/export'
     | '/api/admin/groups/limits'
+    | '/api/admin/logs/export'
+    | '/api/admin/logs/summary'
     | '/api/admin/notifications/$id'
     | '/api/admin/notifications/audience'
     | '/api/admin/notifications/media'
@@ -1749,6 +1778,7 @@ export interface FileRouteTypes {
     | '/api/admin/forwarding/'
     | '/api/admin/gateways/'
     | '/api/admin/groups/'
+    | '/api/admin/logs/'
     | '/api/admin/notifications/'
     | '/api/admin/plans/'
     | '/api/admin/referrals/'
@@ -1877,6 +1907,8 @@ export interface FileRouteTypes {
     | '/api/admin/groups/$id'
     | '/api/admin/groups/export'
     | '/api/admin/groups/limits'
+    | '/api/admin/logs/export'
+    | '/api/admin/logs/summary'
     | '/api/admin/notifications/$id'
     | '/api/admin/notifications/audience'
     | '/api/admin/notifications/media'
@@ -1923,6 +1955,7 @@ export interface FileRouteTypes {
     | '/api/admin/forwarding'
     | '/api/admin/gateways'
     | '/api/admin/groups'
+    | '/api/admin/logs'
     | '/api/admin/notifications'
     | '/api/admin/plans'
     | '/api/admin/referrals'
@@ -2051,6 +2084,8 @@ export interface FileRouteTypes {
     | '/api/admin/groups/$id'
     | '/api/admin/groups/export'
     | '/api/admin/groups/limits'
+    | '/api/admin/logs/export'
+    | '/api/admin/logs/summary'
     | '/api/admin/notifications/$id'
     | '/api/admin/notifications/audience'
     | '/api/admin/notifications/media'
@@ -2097,6 +2132,7 @@ export interface FileRouteTypes {
     | '/api/admin/forwarding/'
     | '/api/admin/gateways/'
     | '/api/admin/groups/'
+    | '/api/admin/logs/'
     | '/api/admin/notifications/'
     | '/api/admin/plans/'
     | '/api/admin/referrals/'
@@ -2225,6 +2261,8 @@ export interface RootRouteChildren {
   ApiAdminGroupsIdRoute: typeof ApiAdminGroupsIdRoute
   ApiAdminGroupsExportRoute: typeof ApiAdminGroupsExportRoute
   ApiAdminGroupsLimitsRoute: typeof ApiAdminGroupsLimitsRoute
+  ApiAdminLogsExportRoute: typeof ApiAdminLogsExportRoute
+  ApiAdminLogsSummaryRoute: typeof ApiAdminLogsSummaryRoute
   ApiAdminNotificationsIdRoute: typeof ApiAdminNotificationsIdRouteWithChildren
   ApiAdminNotificationsAudienceRoute: typeof ApiAdminNotificationsAudienceRoute
   ApiAdminNotificationsMediaRoute: typeof ApiAdminNotificationsMediaRoute
@@ -2271,6 +2309,7 @@ export interface RootRouteChildren {
   ApiAdminForwardingIndexRoute: typeof ApiAdminForwardingIndexRoute
   ApiAdminGatewaysIndexRoute: typeof ApiAdminGatewaysIndexRoute
   ApiAdminGroupsIndexRoute: typeof ApiAdminGroupsIndexRoute
+  ApiAdminLogsIndexRoute: typeof ApiAdminLogsIndexRoute
   ApiAdminNotificationsIndexRoute: typeof ApiAdminNotificationsIndexRoute
   ApiAdminPlansIndexRoute: typeof ApiAdminPlansIndexRoute
   ApiAdminReferralsIndexRoute: typeof ApiAdminReferralsIndexRoute
@@ -2903,6 +2942,27 @@ declare module '@tanstack/react-router' {
       path: '/api/admin/groups/limits'
       fullPath: '/api/admin/groups/limits'
       preLoaderRoute: typeof ApiAdminGroupsLimitsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/admin/logs/': {
+      id: '/api/admin/logs/'
+      path: '/api/admin/logs'
+      fullPath: '/api/admin/logs/'
+      preLoaderRoute: typeof ApiAdminLogsIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/admin/logs/export': {
+      id: '/api/admin/logs/export'
+      path: '/api/admin/logs/export'
+      fullPath: '/api/admin/logs/export'
+      preLoaderRoute: typeof ApiAdminLogsExportRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/admin/logs/summary': {
+      id: '/api/admin/logs/summary'
+      path: '/api/admin/logs/summary'
+      fullPath: '/api/admin/logs/summary'
+      preLoaderRoute: typeof ApiAdminLogsSummaryRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/admin/notifications/': {
@@ -3789,6 +3849,8 @@ const rootRouteChildren: RootRouteChildren = {
   ApiAdminGroupsIdRoute: ApiAdminGroupsIdRoute,
   ApiAdminGroupsExportRoute: ApiAdminGroupsExportRoute,
   ApiAdminGroupsLimitsRoute: ApiAdminGroupsLimitsRoute,
+  ApiAdminLogsExportRoute: ApiAdminLogsExportRoute,
+  ApiAdminLogsSummaryRoute: ApiAdminLogsSummaryRoute,
   ApiAdminNotificationsIdRoute: ApiAdminNotificationsIdRouteWithChildren,
   ApiAdminNotificationsAudienceRoute: ApiAdminNotificationsAudienceRoute,
   ApiAdminNotificationsMediaRoute: ApiAdminNotificationsMediaRoute,
@@ -3835,6 +3897,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiAdminForwardingIndexRoute: ApiAdminForwardingIndexRoute,
   ApiAdminGatewaysIndexRoute: ApiAdminGatewaysIndexRoute,
   ApiAdminGroupsIndexRoute: ApiAdminGroupsIndexRoute,
+  ApiAdminLogsIndexRoute: ApiAdminLogsIndexRoute,
   ApiAdminNotificationsIndexRoute: ApiAdminNotificationsIndexRoute,
   ApiAdminPlansIndexRoute: ApiAdminPlansIndexRoute,
   ApiAdminReferralsIndexRoute: ApiAdminReferralsIndexRoute,

@@ -11,7 +11,6 @@
 - [ ] Live acceptance for Steps 1–17: requires MongoDB Atlas, Telegram, account credentials, backup encryption key and deployed single Koyeb worker; Owner db-init required. Backup snapshot cap remains 12 MiB.
 
 Steps 1–17 remain intact. No Step 19 work.
-- [ ] Update OWNER_TELEGRAM_ID, SESSION_SECRET, TELEGRAM_BOT_TOKEN, TELEGRAM_WEBHOOK_SECRET via secure form
-- [ ] Koyeb deployment: confirm which secrets must also be set on Koyeb web/worker and webhook re-registration steps
-- [ ] Hosting plan: code on GitHub, web + worker on Koyeb; give exact env var placement and post-deploy steps (db-init, webhook register)
-- [ ] Secrets form declined by user; values to be entered directly in Koyeb (or Lovable Project Settings > Secrets if preview needs them)
+- [ ] Update OWNER_TELEGRAM_ID, SESSION_SECRET, TELEGRAM_BOT_TOKEN, TELEGRAM_WEBHOOK_SECRET: secure form declined; awaiting values entered directly in Koyeb (or Lovable Project Settings > Secrets for preview).
+- [x] Give Koyeb web/worker env var placement and post-deploy db-init/webhook steps for GitHub-based hosting.
+- [x] Restore Owner Logs list, CSV export and summary/retention API routes; 13 tests and preview build pass.
