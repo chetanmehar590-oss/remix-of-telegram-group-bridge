@@ -11,3 +11,5 @@
 - [ ] Live acceptance for Steps 1–17: requires MongoDB Atlas, Telegram, account credentials, backup encryption key and deployed single Koyeb worker; Owner db-init required. Backup snapshot cap remains 12 MiB.
 
 Steps 1–17 remain intact. No Step 19 work.
+- [ ] Update OWNER_TELEGRAM_ID, SESSION_SECRET, TELEGRAM_BOT_TOKEN, TELEGRAM_WEBHOOK_SECRET via secure form
+- [ ] Koyeb deployment: confirm which secrets must also be set on Koyeb web/worker and webhook re-registration steps
