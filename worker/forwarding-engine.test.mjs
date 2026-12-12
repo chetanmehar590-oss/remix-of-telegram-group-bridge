@@ -60,9 +60,9 @@ test('queue cannot use a different authorized account than the saved task',async
 });
 
 test('repeat text tasks queue the next round per group only after Telegram acknowledges and stop on Stop',async()=>{
- const f=fixture({task:{repeat:true,sourceChatId:'',targetChatIds:['-100222','-100333'],delaySec:5}});
+ const f=fixture({task:{repeat:true,repeatEverySec:10,sourceChatId:'',targetChatIds:['-100222','-100333'],delaySec:5}});
  await f.engine.tick();assert.equal(f.calls,1);
- const next=f.data.forwarding_queue.find(j=>j.sourceMessageKey==='custom:1');assert.ok(next);assert.equal(next.targetChatId,'-100222');assert.equal(next.nextAttemptAt.getTime(),f.clock()+5000);
+ const next=f.data.forwarding_queue.find(j=>j.sourceMessageKey==='custom:1');assert.ok(next);assert.equal(next.targetChatId,'-100222');assert.equal(next.nextAttemptAt.getTime(),f.clock()+10000);
  f.advance(5000);await f.engine.tick();assert.equal(f.calls,2);assert.equal(f.data.forwarding_queue.filter(j=>j.status==='sent').map(j=>j.targetChatId).join(),'-100222,-100333');
  f.data.forwarding_tasks[0].status='stopped';f.advance(5000);await f.engine.tick();assert.equal(f.calls,2);
 });

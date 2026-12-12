@@ -77,6 +77,7 @@ function Index() {
   const [type, setType] = useState("Text");
   const [msg, setMsg] = useState("");
   const [repeat, setRepeat] = useState(false);
+  const [repeatEvery, setRepeatEvery] = useState(5);
   const [activeOnly, setActiveOnly] = useState(true);
   const groupState = useGroupState();
   const dialogs = discovery.query.data?.items ?? [];
@@ -144,7 +145,7 @@ function Index() {
         const sourceId = sourceChat ? dialogs.find(d => d.telegram_chat_id === sourceChat && d.account_id === accountId && d.access_status === 'accessible')?.id ?? '' : '';
         if (sourceChat && !sourceId) { failures++; lines.push(`${label(accountId)}: this account cannot read the source group`); continue; }
         try {
-          const task = await forwardApi.create({ ...draft, accountId, sourceId, idempotencyKey: `${draft.idempotencyKey}_${accountId}`, name: type === 'Text' ? msg.trim().slice(0,80) || 'Text forwarding' : 'Source message forwarding', targetIds, messageType: type === 'Text' ? 'Custom message' : 'Recent messages', message: type === 'Text' ? msg : '', media: type !== 'Text', delay: forwardApi.settings.delay, repeat: type === 'Text' && !sourceChat && repeat }, true);
+          const task = await forwardApi.create({ ...draft, accountId, sourceId, idempotencyKey: `${draft.idempotencyKey}_${accountId}`, name: type === 'Text' ? msg.trim().slice(0,80) || 'Text forwarding' : 'Source message forwarding', targetIds, messageType: type === 'Text' ? 'Custom message' : 'Recent messages', message: type === 'Text' ? msg : '', media: type !== 'Text', delay: forwardApi.settings.delay, repeat: type === 'Text' && !sourceChat && repeat, repeatEverySec: Math.max(repeatEvery, forwardApi.settings.delay) }, true);
           lines.push(`${label(accountId)}: ${task.name} queued for ${targetIds.length} group(s)`);
         } catch (e) { failures++; lines.push(`${label(accountId)}: ${e instanceof Error ? e.message : 'Forwarding failed'}`); }
       }
@@ -222,7 +223,8 @@ function Index() {
             <Link to="/settings" className="glass ml-auto rounded-xl px-3 py-1.5 text-sm">Settings</Link>
             {settings.features.templates && <MiniTemplatePicker onChoose={text => setMsg(text)} />}
           </div>
-          {type === 'Text' && !sourceChat && <label className="flex items-start gap-2 text-sm"><input type="checkbox" checked={repeat} onChange={e => setRepeat(e.target.checked)} className="mt-0.5" /><span>Keep repeating this message in every selected group until I press Stop<span className="block text-xs text-muted-foreground">Each group gets it again every {forwardApi.settings.delay}s or slower — Telegram limits and FloodWait always pause sending.</span></span></label>}
+          {type === 'Text' && !sourceChat && <label className="flex items-start gap-2 text-sm"><input type="checkbox" checked={repeat} onChange={e => setRepeat(e.target.checked)} className="mt-0.5" /><span>Keep repeating this message in every selected group until I press Stop<span className="block text-xs text-muted-foreground">Telegram limits and FloodWait always pause sending; with many groups one account may need longer.</span></span></label>}
+          {type === 'Text' && !sourceChat && repeat && <label className="block text-xs">Send again in each group every<select aria-label="Repeat interval" className="mt-1 w-full rounded-md border border-border bg-input p-2 text-sm" value={repeatEvery} onChange={e => setRepeatEvery(Number(e.target.value))}>{[5, 10, 20].filter(s => s >= forwardApi.settings.delay).map(s => <option key={s} value={s}>{s} seconds</option>)}</select></label>}
         </section>
 
         <div className="grid grid-cols-5 gap-1.5">
