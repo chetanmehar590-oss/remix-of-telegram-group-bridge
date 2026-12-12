@@ -86,7 +86,7 @@ export async function sendAccountMessage(db, context, task, chatId, messageId, o
     if (dialog && !await permittedAccountDialog(db, task.ownerTelegramId, id, context.id, source)) throw new Error('Discovered group access changed before submission');
   }
   await options.beforeSubmit?.();
-  const randomId = messageRandomId(String(task._id), chatId, task.messageType === 'Custom message' ? 0 : messageId);
+  const randomId = messageRandomId(String(task._id), chatId, task.messageType === 'Custom message' ? (task.repeat ? messageId : 0) : messageId);
   const response = await context.client.invoke(task.messageType === 'Custom message' ? new Api.messages.SendMessage({ peer: toPeer, message: task.customText, randomId, noWebpage: true }) : new Api.messages.ForwardMessages({ fromPeer, toPeer, id: [messageId], randomId: [randomId], dropAuthor: Boolean(task.asCopy) }));
   const messageIds = acknowledgementIds(response, randomId);
   if (!messageIds.length) throw new Error('Telegram returned no message acknowledgement');

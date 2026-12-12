@@ -18,7 +18,7 @@ function fixture(options={}){
  find(filter={}){let found=col.filter(d=>match(d,filter));const chain={sort(order){const[k,dir]=Object.entries(order)[0];found.sort((a,b)=>(a[k]>b[k]?1:a[k]<b[k]?-1:0)*dir);return chain;},limit(n){found=found.slice(0,n);return chain;},toArray:async()=>found.map(d=>({...d}))};return chain;},
  countDocuments:async(filter={})=>col.filter(d=>match(d,filter)).length,
  findOneAndUpdate:async(filter,update)=>{const d=col.find(d=>match(d,filter));if(!d)return null;apply(d,update);return{...d};},
- updateOne:async(filter,update)=>{const d=col.find(d=>match(d,filter));if(!d)return{matchedCount:0,modifiedCount:0};apply(d,update);return{matchedCount:1,modifiedCount:1};},
+ updateOne:async(filter,update,opts={})=>{const d=col.find(d=>match(d,filter));if(!d){if(opts.upsert&&update.$setOnInsert)col.push({...update.$setOnInsert});return{matchedCount:0,modifiedCount:0};}apply(d,update);return{matchedCount:1,modifiedCount:1};},
  insertOne:async(doc)=>{col.push({...doc,_id:doc._id??new ObjectId()});return{acknowledged:true};},
  bulkWrite:async(ops)=>{for(const op of ops){if(!col.some(d=>match(d,op.updateOne.filter)))col.push({...op.updateOne.update.$setOnInsert});}return{acknowledged:true};},
  };}};
@@ -58,3 +58,12 @@ test('queue cannot use a different authorized account than the saved task',async
  f.data.forwarding_queue.push({_id:new ObjectId(),taskId:ids.task,ownerTelegramId:123,accountId:'e'.repeat(24),targetChatId:'-100222',sourceMessageId:0,status:'queued',nextAttemptAt:new Date(f.clock())});
  await f.engine.tick();assert.equal(f.calls,0);assert.notEqual(f.data.forwarding_queue[0].status,'sent');
 });
+
+test('repeat text tasks queue the next round per group only after Telegram acknowledges and stop on Stop',async()=>{
+ const f=fixture({task:{repeat:true,sourceChatId:'',targetChatIds:['-100222','-100333'],delaySec:5}});
+ await f.engine.tick();assert.equal(f.calls,1);
+ const next=f.data.forwarding_queue.find(j=>j.sourceMessageKey==='custom:1');assert.ok(next);assert.equal(next.targetChatId,'-100222');assert.equal(next.nextAttemptAt.getTime(),f.clock()+5000);
+ f.advance(5000);await f.engine.tick();assert.equal(f.calls,2);assert.equal(f.data.forwarding_queue.filter(j=>j.status==='sent').map(j=>j.targetChatId).join(),'-100222,-100333');
+ f.data.forwarding_tasks[0].status='stopped';f.advance(5000);await f.engine.tick();assert.equal(f.calls,2);
+});
+test('failed repeat sends do not queue another round',async()=>{const f=fixture({task:{repeat:true,sourceChatId:''},error:{errorMessage:'CHAT_WRITE_FORBIDDEN'}});await f.engine.tick();assert.equal(f.data.forwarding_queue.some(j=>j.sourceMessageKey==='custom:1'),false);});
