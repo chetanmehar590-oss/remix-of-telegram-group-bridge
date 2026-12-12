@@ -224,7 +224,7 @@ function Index() {
             {settings.features.templates && <MiniTemplatePicker onChoose={text => setMsg(text)} />}
           </div>
           {type === 'Text' && !sourceChat && <label className="flex items-start gap-2 text-sm"><input type="checkbox" checked={repeat} onChange={e => setRepeat(e.target.checked)} className="mt-0.5" /><span>Keep repeating this message in every selected group until I press Stop<span className="block text-xs text-muted-foreground">Telegram limits and FloodWait always pause sending; with many groups one account may need longer.</span></span></label>}
-          {type === 'Text' && !sourceChat && repeat && <label className="block text-xs">Send again in each group every<select aria-label="Repeat interval" className="mt-1 w-full rounded-md border border-border bg-input p-2 text-sm" value={repeatEvery} onChange={e => setRepeatEvery(Number(e.target.value))}>{[5, 10, 20].filter(s => s >= forwardApi.settings.delay).map(s => <option key={s} value={s}>{s} seconds</option>)}</select></label>}
+          {type === 'Text' && !sourceChat && repeat && <label className="block text-xs">Send again in each group every<select aria-label="Repeat interval" className="mt-1 w-full rounded-md border border-border bg-input p-2 text-sm" value={repeatEvery} onChange={e => setRepeatEvery(Number(e.target.value))}>{[5, 10, 60].filter(s => s >= forwardApi.settings.delay).map(s => <option key={s} value={s}>{s === 60 ? "1 minute" : `${s} seconds`}</option>)}</select></label>}
         </section>
 
         <div className="grid grid-cols-5 gap-1.5">
