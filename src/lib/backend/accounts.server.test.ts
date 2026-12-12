@@ -1,24 +1,25 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { ObjectId, type Db } from 'mongodb';
 import { getAccount, listAccounts, updateAccount, actOnAccount, accountJob, assignTaskAccount, createAccount, bulkAccounts } from './accounts.server';
-const id = 'a'.repeat(24), actor = { tgId: 123, isOwner: false }, owner = { tgId: 1000000001, isOwner: true };
+const id = 'a'.repeat(24), secondId = 'b'.repeat(24), actor = { tgId: 123, isOwner: false }, owner = { tgId: 1000000001, isOwner: true };
 // Contract doubles only: no real Telegram connection or MongoDB certification is implied.
-function database(overrides: Record<string, unknown> = {}, missing = false) {
- const account = { _id: new ObjectId(id), user_id: 123, telegram_user_id: 456, label: 'Test contract', enabled: true, forwarding_enabled: true, account_status: 'active', connection_status: 'connected', last_checked_at: new Date(), updated_at: new Date(), ...overrides };
+function database(overrides: Record<string, unknown> = {}, missing = false, withSecond = false) {
+ const account = { _id: new ObjectId(id), user_id: 123, telegram_user_id: 456, label: 'Test contract', enabled: true, forwarding_enabled: true, account_status: 'active', connection_status: 'connected', last_checked_at: new Date(), updated_at: new Date(), daily_limit: 0, ...overrides };
+ const accounts = withSecond ? [account, { ...account, _id: new ObjectId(secondId), telegram_user_id: 457, label: 'Second account' }] : [account];
  const calls: { name: string; operation: string; args: unknown[] }[] = [];
  const session = { withTransaction: async (fn: () => Promise<void>) => fn(), endSession: vi.fn() };
  const db = { client: { startSession: () => session }, collection: (name: string) => {
    const track = (operation: string, args: unknown[]) => calls.push({ name, operation, args });
    const chain = { sort: () => chain, skip: () => chain, limit: () => chain, toArray: async () => name === 'telegram_accounts' ? [account] : [] };
    return {
-    findOne: async (...args: unknown[]) => { track('findOne', args); if (name === 'users') return { _id: new ObjectId(), telegram_id: 123, account_status: 'active', subscription_id: 'free' }; if (name === 'plans') return { limits: { accounts: 2 } }; if (name === 'telegram_accounts') return missing ? null : account; if (name === 'forwarding_tasks') return { _id: new ObjectId(id), status: 'draft' }; return null; },
+    findOne: async (...args: unknown[]) => { track('findOne', args); if (name === 'users') return { _id: new ObjectId(), telegram_id: 123, account_status: 'active', subscription_id: 'free' }; if (name === 'plans') return { limits: { accounts: 2 } }; if (name === 'telegram_accounts') { if (missing) return null; const filter = args[0] as { _id?: ObjectId }; return accounts.find(row => !filter._id || row._id.equals(filter._id)) ?? null; } if (name === 'forwarding_tasks') return { _id: new ObjectId(id), status: 'draft' }; return null; },
     find: (...args: unknown[]) => { track('find', args); return chain; }, aggregate: () => ({ toArray: async () => [] }), countDocuments: async () => 0,
     insertOne: async (...args: unknown[]) => { track('insertOne', args); return { acknowledged: true }; },
     updateOne: async (...args: unknown[]) => { track('updateOne', args); return { matchedCount: 1 }; }, updateMany: async (...args: unknown[]) => { track('updateMany', args); return { matchedCount: 1 }; },
-    findOneAndUpdate: async (...args: unknown[]) => { track('findOneAndUpdate', args); return account; },
+    findOneAndUpdate: async (...args: unknown[]) => { track('findOneAndUpdate', args); const filter = args[0] as { _id?: ObjectId }; const selected = accounts.find(row => !filter._id || row._id.equals(filter._id)); if (!selected) return null; const update = args[1] as { $set?: Record<string, unknown> }; Object.assign(selected, update.$set); return selected; },
    };
  } } as unknown as Db;
- return { db, calls };
+ return { db, calls, accounts };
 }
 afterEach(() => vi.unstubAllEnvs());
 describe('protected account operations', () => {
@@ -26,6 +27,19 @@ describe('protected account operations', () => {
  it('rejects user-supplied owner search scope', async () => { await expect(listAccounts(database().db, actor, { user_id: 456 })).rejects.toMatchObject({ status: 403 }); });
  it('conceals another user account as not found', async () => { await expect(getAccount(database({}, true).db, actor, id)).rejects.toMatchObject({ status: 404 }); });
  it('rejects limit changes by ordinary users', async () => { await expect(updateAccount(database().db, actor, id, { daily_limit: 100 })).rejects.toMatchObject({ status: 403 }); });
+ it('saves and reads back the exact second account daily limit without touching the first', async () => {
+   const { db, calls, accounts } = database({}, false, true);
+   const result = await updateAccount(db, owner, secondId, { daily_limit: 250 });
+   expect(result.id).toBe(secondId);
+   expect(result.daily_limit).toBe(250);
+   expect(accounts[0]?.daily_limit).toBe(0);
+   expect(accounts[1]?.daily_limit).toBe(250);
+   const update = calls.find(c => c.name === 'telegram_accounts' && c.operation === 'findOneAndUpdate');
+   expect((update?.args[0] as { _id: ObjectId })._id.toHexString()).toBe(secondId);
+   expect(update?.args[0]).not.toHaveProperty('updated_at');
+   const reads = calls.filter(c => c.name === 'telegram_accounts' && c.operation === 'findOne');
+   expect((reads.at(-1)?.args[0] as { _id: ObjectId })._id.toHexString()).toBe(secondId);
+ });
  it('rejects Owner assignment without verified-owner consent', async () => { await expect(updateAccount(database().db, owner, id, { assigned_user_id: 789 })).rejects.toMatchObject({ status: 403 }); });
  it('allows Owner assignment only after prior consent', async () => { const {db,calls} = database({ authorized_user_ids: [789] }); await updateAccount(db, owner, id, { assigned_user_id: 789 }); const update = calls.find(c => c.operation === 'findOneAndUpdate'); expect((update?.args[1] as { $set: { assigned_user_id: number } }).$set.assigned_user_id).toBe(789); });
  it('prevents Owner forging account-owner consent', async () => { await expect(updateAccount(database().db, owner, id, { authorize_user_id: 789 })).rejects.toMatchObject({ status: 403 }); });

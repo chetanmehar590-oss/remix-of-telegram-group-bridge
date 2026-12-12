@@ -26,4 +26,11 @@ describe('accountBlockReason', () => {
   it('names forwarding switched off', () => { expect(accountBlockReason({ ...ok, forwarding_enabled: false }, 1, { requireFresh: false })).toBe('Forwarding is off for this Telegram account; turn it on'); });
   it('names a disconnected account', () => { expect(accountBlockReason({ ...ok, connection_status: 'expired' }, 1, { requireFresh: false })).toMatch(/disconnected/); });
   it('still refuses another user', () => { expect(accountBlockReason(ok, 2, { requireFresh: false })).toMatch(/not authorized/); });
+  it('reads a positive saved daily limit without changing session or forwarding fields', () => {
+    const saved = publicAccount({ ...account, daily_limit: 250 });
+    expect(saved.daily_limit).toBe(250);
+    expect(accountBlockReason(saved, 123, { requireFresh: false })).toBe('');
+    expect(saved.forwarding_enabled).toBe(true);
+    expect(saved.connection_status).toBe('connected');
+  });
 });

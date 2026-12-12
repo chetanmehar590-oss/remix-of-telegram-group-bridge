@@ -38,3 +38,8 @@ Steps 1–17 remain intact. No Step 19 work.
 - [x] Record Telegram send permission per account at scan time; exclude channels/denied, show unverified as unselectable; enforce on server and Worker.
 - [x] Start creates one Worker task per sending account; exact Telegram error per failed group; live per-group results.
 - [ ] Live test with real accounts, groups, MongoDB and Koyeb Worker: blocked (no access from here).
+
+## Second account daily sending limit
+- [x] Make Owner account-limit saves atomic for the exact account ID, read the committed value back from MongoDB, and surface save/read-back failures.
+- [x] Refresh Owner and Forwarding account data from the verified result; add two-account isolation and eligibility regression tests.
+- [ ] Verify the second account's deployed MongoDB record and live Forwarding eligibility: blocked until deployed database/Owner access is available.

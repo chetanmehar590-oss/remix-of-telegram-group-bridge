@@ -73,13 +73,20 @@ export async function updateAccount(db: Db, actor: Actor, id: string, input: unk
   const session = db.client.startSession();
   let result: ReturnType<typeof publicAccount> | undefined;
   try { await session.withTransaction(async () => {
-    const next = await db.collection('telegram_accounts').findOneAndUpdate({ _id: doc._id, updated_at: doc['updated_at'] }, { $set: { ...values, ...(actor.isOwner && patch.enabled !== undefined ? { owner_enabled: patch.enabled } : {}), ...(actor.isOwner && patch.forwarding_enabled !== undefined ? { owner_forwarding_enabled: patch.forwarding_enabled } : {}), authorized_user_ids: nextGrants, ...(withdraw_authorization !== undefined && withdraw_authorization === doc['assigned_user_id'] ? { assigned_user_id: null } : {}), updated_at: new Date() } }, { returnDocument: 'after', session });
+    // Account settings are field-level atomic writes. Telegram session checks and forwarding activity
+    // also touch this record, so an updated_at precondition can reject an otherwise valid Owner save.
+    const next = await db.collection('telegram_accounts').findOneAndUpdate({ _id: doc._id }, { $set: { ...values, ...(actor.isOwner && patch.enabled !== undefined ? { owner_enabled: patch.enabled } : {}), ...(actor.isOwner && patch.forwarding_enabled !== undefined ? { owner_forwarding_enabled: patch.forwarding_enabled } : {}), authorized_user_ids: nextGrants, ...(withdraw_authorization !== undefined && withdraw_authorization === doc['assigned_user_id'] ? { assigned_user_id: null } : {}), updated_at: new Date() } }, { returnDocument: 'after', session });
     if (!next) throw new HttpError(409, 'Account changed; refresh and retry');
     await db.collection('activity_logs').insertOne({ telegramId: actor.tgId, action: 'account:update', meta: { accountId: id }, createdAt: new Date() }, { session });
     result = publicAccount(next);
   }); } finally { await session.endSession(); }
   if (!result) throw new HttpError(500, 'Account was not updated');
-  return result;
+  // Read after the transaction commits: the API and UI must reflect the stored value for this exact ID,
+  // not a stale form or a pre-commit response.
+  const stored = await db.collection('telegram_accounts').findOne({ _id: doc._id, ...scope(actor, true), removed_at: { $exists: false } });
+  if (!stored) throw new HttpError(500, 'Account update could not be read back from MongoDB');
+  if (patch.daily_limit !== undefined && Number(stored['daily_limit'] ?? 0) !== patch.daily_limit) throw new HttpError(500, `MongoDB read-back failed: daily limit is ${Number(stored['daily_limit'] ?? 0)}, expected ${patch.daily_limit}`);
+  return publicAccount(stored);
 }
 function configured() {
   for (const key of ['TELEGRAM_API_ID', 'TELEGRAM_API_HASH', 'ACCOUNT_SESSION_KEY']) if (!process.env[key]) throw new HttpError(503, `Telegram account authorization is not configured (${key} missing)`);

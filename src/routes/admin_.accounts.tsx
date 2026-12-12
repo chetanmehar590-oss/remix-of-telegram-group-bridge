@@ -40,7 +40,7 @@ function AccountsManagement() {
   const [mode, setMode] = useState("Single Account"); const [multiple, setMultiple] = useState(""); const [draft, setDraft] = useState<AccountDraft>(blank);
   const [editId, setEditId] = useState<string>(); const [detailId, setDetailId] = useState<string>();
   const [selected, setSelected] = useState<string[]>([]); const [bulk, setBulk] = useState("Disable Forwarding"); const [assignment, setAssignment] = useState("");
-  const [notice, setNotice] = useState(""); const [error, setError] = useState("");
+  const [notice, setNotice] = useState(""); const [error, setError] = useState(""); const [saving, setSaving] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null); const formRef = useRef<HTMLFormElement>(null);
   const attempt = (fn: () => unknown | Promise<unknown>) => { setError(''); void Promise.resolve().then(fn).catch(e => setError(e instanceof Error ? e.message : 'Account request failed')); };
   const patchAccountViews = (ids: string[], patch: { forwarding?: boolean; enabled?: boolean; autoReconnect?: boolean; userId?: string; planId?: string }) => {
@@ -105,10 +105,19 @@ function AccountsManagement() {
         <section className="space-y-2 border-t border-border pt-3"><h2 className="flex items-center gap-2 font-bold"><History className="size-4" />Recent Account Activity</h2>{events.slice(0, 6).map(e => <p key={e.id} className="text-xs"><b>{e.name}:</b> {e.event}</p>)}{!events.length && <p className="text-xs text-muted-foreground">Select an account to view activity</p>}</section>
       </section>
       <div className="min-w-0 space-y-5">
-        <form ref={formRef} className="space-y-3 border-t border-primary pt-3" onSubmit={e => { e.preventDefault(); attempt(async () => {
-          if (editId) { await api.patch([editId], { label: draft.name, enabled: draft.enabled, forwarding_enabled: draft.forwarding, assigned_user_id: draft.userId ? Number(draft.userId) : null, daily_limit: draft.dailyLimit, min_interval_ms: draft.minInterval }); setNotice('Account settings saved'); }
-          else { const labels = mode === 'Multiple Accounts' ? multiple.split('\n').map(s => s.trim()).filter(Boolean) : [draft.name]; if (!labels.length || labels.length > 100) throw new Error('Add 1–100 labels'); for (const label of labels) { const account = await api.add(label); if (labels.length === 1) { const job = await api.action(account.id, 'connect'); setJobId(job.job_id); } } setNotice('Account records added; Telegram authorization is required'); setMultiple(''); }
-          setDraft(blank()); setEditId(undefined);
+        <form ref={formRef} className="space-y-3 border-t border-primary pt-3" onSubmit={e => { e.preventDefault(); setNotice(''); setSaving(true); attempt(async () => {
+          try {
+            if (editId) {
+              const id = editId;
+              const saved = await api.update(id, { label: draft.name, enabled: draft.enabled, forwarding_enabled: draft.forwarding, assigned_user_id: draft.userId ? Number(draft.userId) : null, daily_limit: draft.dailyLimit, min_interval_ms: draft.minInterval });
+              if (saved.id !== id || saved.daily_limit !== draft.dailyLimit) throw new Error(`Account read-back mismatch for ${id}; refresh and retry`);
+              setDraft({ ...draft, name: saved.label, enabled: saved.enabled, forwarding: saved.forwarding_enabled, userId: String(saved.assigned_user_id ?? saved.user_id), dailyLimit: saved.daily_limit, minInterval: saved.min_interval_ms });
+              setNotice(`Account settings saved and verified in MongoDB · Daily limit: ${saved.daily_limit.toLocaleString('en-IN')}`);
+            } else {
+              const labels = mode === 'Multiple Accounts' ? multiple.split('\n').map(s => s.trim()).filter(Boolean) : [draft.name]; if (!labels.length || labels.length > 100) throw new Error('Add 1–100 labels'); for (const label of labels) { const account = await api.add(label); if (labels.length === 1) { const job = await api.action(account.id, 'connect'); setJobId(job.job_id); } } setNotice('Account records added; Telegram authorization is required'); setMultiple('');
+              setDraft(blank()); setEditId(undefined);
+            }
+          } finally { setSaving(false); }
         }); }}>
           <h2 className="flex items-center gap-2 text-lg font-bold"><Send className="size-5" />{editId ? "Edit Account" : "Add Account"}</h2>
           {!editId && <div className="flex flex-wrap gap-3 text-xs">{["Single Account", "Multiple Accounts"].map(v => <label key={v} className="flex items-center gap-1"><input type="radio" name="accountMode" checked={mode === v} onChange={() => setMode(v)} />{v}</label>)}</div>}
@@ -118,7 +127,7 @@ function AccountsManagement() {
           {([["enabled", "Account Enabled"], ["forwarding", "Use for Forwarding"], ["autoReconnect", "Auto Reconnect"]] as const).map(([key, label]) => <label key={key} className="flex items-center justify-between gap-2 border-b border-border py-2 text-sm">{label}<input type="checkbox" role="switch" aria-label={label} disabled={key === "autoReconnect"} checked={draft[key]} onChange={e => setDraft({ ...draft, [key]: e.target.checked })} className="size-5 shrink-0 accent-primary" /></label>)}
           <label className="block text-xs">Daily Account Limit<input type="number" min={0} max={100000} aria-label="Daily account limit" className={fieldClass} value={draft.dailyLimit} onChange={e => setDraft({ ...draft, dailyLimit: Number(e.target.value) })} /></label>
           <label className="block text-xs">Minimum Interval (milliseconds)<input type="number" min={1000} max={86400000} aria-label="Account minimum interval" className={fieldClass} value={draft.minInterval} onChange={e => setDraft({ ...draft, minInterval: Number(e.target.value) })} /></label>
-          <Button className="btn-glow w-full" type="submit"><Save />Save {mode === "Multiple Accounts" && !editId ? "Accounts" : "Account"}</Button>{editId && <Button className="w-full" variant="outline" type="button" onClick={newDraft}><X />Cancel Edit</Button>}
+          <Button className="btn-glow w-full" type="submit" disabled={saving} aria-busy={saving}><Save />{saving ? 'Saving and verifying…' : `Save ${mode === "Multiple Accounts" && !editId ? "Accounts" : "Account"}`}</Button>{editId && <Button className="w-full" variant="outline" type="button" onClick={newDraft}><X />Cancel Edit</Button>}
         </form>
         <section className="space-y-3 border-t border-primary pt-3"><h2 className="flex items-center gap-2 text-lg font-bold"><ShieldCheck className="size-5" />Account Tools</h2><div className="grid grid-cols-2 gap-2"><Button variant="outline" className="h-auto min-h-16 flex-col whitespace-normal text-xs" onClick={check}><Check />Refresh Status</Button><Button variant="outline" className="h-auto min-h-16 flex-col whitespace-normal text-xs" onClick={check}><ShieldCheck />Bulk Verify</Button><Button variant="outline" className="h-auto min-h-16 flex-col whitespace-normal text-xs" onClick={() => attempt(async () => { for (const id of chosen) { const job = await api.action(id, 'revoke'); setJobId(job.job_id); } })}><LogOut />Bulk Logout</Button><Button variant="outline" className="h-auto min-h-16 flex-col whitespace-normal text-xs" onClick={() => unavailable("Renew Sessions / Auto Reconnect")}><RefreshCw />Renew Sessions</Button><Button variant="outline" className="h-auto min-h-16 flex-col whitespace-normal text-xs" onClick={() => exportCsv(list)}><Download />Export Metadata</Button><Button variant="outline" className="h-auto min-h-16 flex-col whitespace-normal text-xs" onClick={() => fileRef.current?.click()}><Upload />Import Metadata</Button></div><Button variant="link" className="h-auto whitespace-normal px-0 text-xs" onClick={() => downloadFile(new Blob(["label\n"], { type: "text/csv" }), "account-import-template.csv")}><Download />Download CSV Template</Button><p className="text-xs text-muted-foreground">Label import only · no tokens or session files</p><p className="text-xs text-gold">Sessions remain encrypted and are never exported</p></section>
       </div>

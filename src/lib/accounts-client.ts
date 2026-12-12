@@ -22,6 +22,7 @@ export function useAccountsApi(admin = false) {
  return { query, accounts: (query.data ?? []).map(view), refresh,
    add: (label: string) => request<AccountRecord>(`${base}/`, 'POST', { label }),
    patch: (ids: string[], patch: unknown) => request(`${base}/`, 'PATCH', { ids, patch }),
+   update: (id: string, patch: unknown) => request<AccountRecord>(`${base}/${id}`, 'PATCH', patch),
    action: (id: string, action: string, extra?: { method: 'qr' | 'phone'; phone?: string }) => request<{ job_id: string; status: string }>(`${base}/${id}`, 'POST', { action, ...extra }),
    detail: (id: string) => apiFetch<{ account: AccountRecord; events: { id: string; action: string; time: string }[]; errors: { id: string; message: string; time: string }[] }>(`${base}/${id}`),
  };
