@@ -3,6 +3,7 @@ import { Api, utils } from 'teleproto';
 import { ObjectId } from 'mongodb';
 import { openAccount, leaseAccount, releaseAccount, failAccount, authFailure } from './account-runtime.mjs';
 import { DISCOVERY_INTERVAL_MS, DISCOVERY_PAGE_SIZE, discoveryEligible, discoveryError, discoveryChat, DISCOVERY_SCHEMA, maskPhone } from './dialog-discovery-core.mjs';
+import { authorizedWorkerUser } from './authorization.mjs';
 
 const emptyCursor = () => ({ folder: 0, id: 0, date: 0, peer: null, excludePinned: false });
 export async function initializeDiscovery(db) {
@@ -92,8 +93,8 @@ export function dialogDiscoveryEngine(db, { workerId, stopping = () => false, al
       if (!job) return;
       account = await leaseAccount(db, job.account_id, lease, 180000, clock());
       if (!account) { await jobs.updateOne({ _id: job._id, lease_owner: lease }, { $set: { status: 'queued', next_attempt_at: new Date(clock() + 5000) }, $unset: { lease_owner: '', lease_until: '' } }); return; }
-      const user = await db.collection('users').findOne({ telegram_id: account.user_id, account_status: 'active' });
-      if (!discoveryEligible(account) || !user) throw new Error('ACCOUNT_DISCOVERY_UNAVAILABLE');
+      await authorizedWorkerUser(db, [account.user_id, account.assigned_user_id]);
+      if (!discoveryEligible(account)) throw new Error('ACCOUNT_DISCOVERY_UNAVAILABLE');
       if (stopping() || !await allowed()) return;
       client = await open(account);
       if (!account.phone_masked && typeof client.getMe === 'function') {
@@ -107,7 +108,8 @@ export function dialogDiscoveryEngine(db, { workerId, stopping = () => false, al
       const session = db.client.startSession();
       try { await session.withTransaction(async () => {
         const current = await accounts.updateOne({ _id: account._id, lease_owner: lease, lease_until: { $gt: new Date(clock()) }, encrypted_session_reference: account.encrypted_session_reference, connection_status: 'connected', enabled: true, owner_enabled: { $ne: false }, removed_at: { $exists: false }, account_status: 'active' }, { $inc: { discovery_revision: 1 } }, { session });
-        const activeUser = await db.collection('users').updateOne({ telegram_id: account.user_id, account_status: 'active' }, { $inc: { discovery_revision: 1 } }, { session });
+        const authorizedUser = await authorizedWorkerUser(db, [account.user_id, account.assigned_user_id]);
+        const activeUser = await db.collection('users').updateOne({ _id: authorizedUser._id, account_status: 'active' }, { $inc: { discovery_revision: 1 } }, { session });
         if (!current.matchedCount || !activeUser.matchedCount || stopping()) throw new Error('ACCOUNT_DISCOVERY_UNAVAILABLE');
         let discovered = 0, synced = 0, failed = 0;
         const at = new Date(clock());

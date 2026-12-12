@@ -11,6 +11,7 @@ function fixture({ broadcast = false, participant = { className: 'ChannelPartici
   const accountId = 'a'.repeat(24), chatId = '-100111';
   const rows = {
     users: [{ telegram_id: 123, account_status: 'active' }],
+    user_authorizations: [{ user_id: 123, status: 'approved' }],
     telegram_accounts: [{ _id: new ObjectId(accountId), user_id: 123, telegram_user_id: 123, connection_status: 'connected', enabled: true, forwarding_enabled: true }],
     telegram_account_dialogs: [{ account_id: accountId, user_id: 123, telegram_chat_id: chatId, access_status: 'accessible', type: broadcast ? 'channel' : 'supergroup', send_permission: broadcast ? 'denied' : 'allowed', input_peer: { kind: 'channel', id: '111', hash: '222' } }],
     groups: [],

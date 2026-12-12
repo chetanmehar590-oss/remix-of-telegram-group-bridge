@@ -18,6 +18,7 @@ function database(options: { count?: number; cap?: number | null; group?: Record
     const chain = { sort: () => chain, skip: () => chain, limit: () => chain, toArray: async () => [] };
     return {
       findOne: vi.fn(async (...args: unknown[]) => { track("findOne", args);
+        if (name === "user_authorizations") return { user_id: 123, status: "approved" };
         if (name === "users") return { telegram_id: 123, account_status: "active", subscription_id: "free" };
         if (name === "plans") return { limits: { groups: options.cap === undefined ? 10 : options.cap } };
         if (name === "groups") return g;
@@ -36,7 +37,7 @@ function database(options: { count?: number; cap?: number | null; group?: Record
   } } as unknown as Db;
   return { db, calls, session };
 }
-beforeEach(() => { vi.mocked(verifyTelegramGroup).mockReset(); vi.mocked(verifyTelegramGroup).mockResolvedValue(evidence); });
+beforeEach(() => { vi.stubEnv("OWNER_TELEGRAM_ID", String(owner.tgId)); vi.mocked(verifyTelegramGroup).mockReset(); vi.mocked(verifyTelegramGroup).mockResolvedValue(evidence); });
 describe("MongoDB group operation contracts", () => {
   it("adds a verified group with server-derived identity and ownership and an audit entry", async () => {
     const { db, calls, session } = database({ group: null }); const r = await createGroups(db, actor, { groups: [{ telegram_chat_id: "@UnitFixture" }] });

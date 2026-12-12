@@ -1,7 +1,8 @@
 // MongoDB operations for Scheduler & Automation. Owner manages everything; users manage only their own forwarding schedules.
 import { ObjectId, type Db, type Document } from "mongodb";
 import { z } from "zod";
-import { HttpError, requireActiveUser } from "./http.server";
+import { HttpError } from "./http.server";
+import { requireAuthorizedUser } from "./authorization.server";
 import { isOwnerId } from "./telegram-auth";
 import { loadSettings } from "./app-config.server";
 import { USER_ACTIONS, firstRun } from "../../../worker/scheduler-core.mjs";
@@ -41,7 +42,7 @@ async function enforceUserLimits(db: Db, a: Actor, excludeId?: ObjectId) {
   if (a.isOwner) return;
   const app = await loadSettings(db);
   if (!app.features.scheduler) throw new HttpError(403, "The Scheduler has been disabled by the Owner");
-  const user = await requireActiveUser(db, a);
+  const user = await requireAuthorizedUser(db, a);
   const plan = await db.collection("plans").findOne({ code: user["subscription_id"] ?? "free" });
   const planMax = Number(plan?.["limits"]?.scheduledTasks ?? 0);
   const count = await db.collection(T).countDocuments({ user_id: a.tgId, status: { $in: ["pending", "running", "paused"] }, ...(excludeId ? { _id: { $ne: excludeId } } : {}) });

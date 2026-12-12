@@ -1,4 +1,5 @@
 import { ObjectId } from 'mongodb';
+import { requireWorkerAuthorization } from './authorization.mjs';
 // Shared persistent-worker group gate. Re-read MongoDB and Telegram before every message.
 export function groupFilter(userId, chatId, source = false) {
   return { user_id: userId, telegram_chat_id: chatId, is_active: true, access_enabled: true,
@@ -8,6 +9,7 @@ export function groupFilter(userId, chatId, source = false) {
 export async function permittedChat(db, tg, userId, chatId, source = false) {
   const user = await db.collection("users").findOne({ telegram_id: userId, account_status: "active" });
   if (!user) return null;
+  await requireWorkerAuthorization(db, userId);
   const group = await db.collection("groups").findOne(groupFilter(userId, chatId, source));
   if (!group) return null;
   const bot = await tg("getMe", {});
@@ -36,11 +38,12 @@ export async function permittedChat(db, tg, userId, chatId, source = false) {
 // Catalogue visibility is not provider permission: MTProto checks run again in account-forwarding.
 export async function permittedAccountDialog(db, userId, chatId, accountId, source = false) {
   if (!await db.collection('users').findOne({ telegram_id: userId, account_status: 'active' })) return null;
-  // Accounts belong to the user record that connected them; every connected account of that user may scan and send.
-  const account = await db.collection('telegram_accounts').findOne({ _id: new ObjectId(accountId), user_id: userId, connection_status: 'connected', enabled: true, owner_enabled: { $ne: false }, forwarding_enabled: true, owner_forwarding_enabled: { $ne: false }, removed_at: { $exists: false } });
+  await requireWorkerAuthorization(db, userId);
+  // Own accounts and the exact Owner-saved assignment are allowed; no other user's session is visible.
+  const account = await db.collection('telegram_accounts').findOne({ _id: new ObjectId(accountId), $or: [{ user_id: userId, assigned_user_id: { $in: [null, userId] } }, { assigned_user_id: userId, authorized_user_ids: userId }], connection_status: 'connected', enabled: true, owner_enabled: { $ne: false }, forwarding_enabled: true, owner_forwarding_enabled: { $ne: false }, removed_at: { $exists: false } });
   if (!account) return null;
   // Destinations need the scanning account's verified Telegram send right; channels are never destinations.
-  const dialog = await db.collection('telegram_account_dialogs').findOne({ account_id: accountId, user_id: userId, telegram_chat_id: chatId, access_status: 'accessible', ...(source ? {} : { send_permission: 'allowed', type: { $in: ['group', 'supergroup'] } }) });
+  const dialog = await db.collection('telegram_account_dialogs').findOne({ account_id: accountId, telegram_chat_id: chatId, access_status: 'accessible', ...(source ? {} : { send_permission: 'allowed', type: { $in: ['group', 'supergroup'] } }) });
   if (!dialog) return null;
   const restriction = await db.collection('groups').findOne({ user_id: userId, telegram_chat_id: chatId });
   if (restriction && (!restriction.is_active || !restriction.access_enabled || restriction.user_removed || !(source ? restriction.permissions?.source : restriction.permissions?.forwarding && restriction.permissions?.target))) return null;

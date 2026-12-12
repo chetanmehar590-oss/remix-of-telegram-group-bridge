@@ -34,6 +34,7 @@ beforeEach(() => {
   process.env.TELEGRAM_API_ID = '12345'; process.env.TELEGRAM_API_HASH = 'hash'; process.env.ACCOUNT_SESSION_KEY = Buffer.alloc(32, 7).toString('base64');
   db = fakeDb(); const acc = new ObjectId(); accountId = String(acc); jobId = new ObjectId();
   db.store.users = [{ telegram_id: 555, account_status: 'active' }];
+  db.store.user_authorizations = [{ user_id: 555, status: 'approved' }];
   db.store.telegram_accounts = [{ _id: acc, user_id: 555, connection_status: 'pending', account_status: 'inactive', enabled: true }];
   // Same shape the web API (actOnAccount) inserts.
   db.store.telegram_account_jobs = [{ _id: jobId, account_id: accountId, user_id: 555, actor_id: 555, action: 'connect', status: 'queued', created_at: new Date(), expires_at: new Date(Date.now() + 300000) }];

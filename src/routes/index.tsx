@@ -59,7 +59,7 @@ function Index() {
   const accountRows = accountApi.accounts.map(a => {
     const scan = scanAccounts.find(d => d.account_id === a.id);
     const status = accountStatus(a) === 'Unverified' ? 'Unauthorized' : accountStatus(a);
-    const reason = accountForwardReason(a) || (!scan ? 'Only accounts you connected yourself can scan and send here' : '');
+    const reason = accountForwardReason(a, me.data?.user.telegram_id) || (!scan ? 'This account is not available in your authorized discovery catalogue' : '');
     return { view: a, scan, status, reason, phone: a.record.phone_masked || scan?.phone_masked || '' };
   });
   const eligibleIds = accountRows.filter(r => !r.reason).map(r => r.view.id);
@@ -186,6 +186,7 @@ function Index() {
         <p className="text-xs text-muted-foreground">Default: {settings.language === "hi" ? "Hindi" : "English"} · {settings.timezone} · New users: {plans.find(p => p.id === settings.defaultPlan)?.name}</p>
         {theme.components.links && <div className="flex flex-wrap gap-2">{[["Bot", `https://t.me/${settings.botUsername.slice(1)}`], ["Support", settings.supportLink], ["Channel", settings.channelLink], ["Group", settings.groupLink]].map(([label, url]) => url && <Button key={label} asChild size="sm" variant="outline"><a href={url} target="_blank" rel="noopener noreferrer"><Link2 />{label}</a></Button>)}</div>}
         {!settings.registration && <p className="text-xs text-gold">New user registration disabled by Owner.</p>}
+        {me.data?.authorization.role === 'user' && me.data.authorization.status !== 'approved' && <p role="alert" className="rounded-md border border-gold/60 p-2 text-xs text-gold">Owner authorization: {me.data.authorization.status}. Account scanning and forwarding remain blocked until the Owner approves your profile.</p>}
         {forwardApi.query.error && <p role="alert" className="break-words text-xs text-destructive">{forwardApi.query.error.message}</p>}
 
         {theme.components.stats && <section className="grid grid-cols-3 gap-2">

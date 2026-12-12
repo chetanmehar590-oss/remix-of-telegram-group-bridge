@@ -8,6 +8,7 @@ import { attributeNewUser } from "@/lib/backend/referrals.server";
 import { parseStartCode, referralCodeFor } from "@/lib/backend/referrals";
 import { AuthError, isOwnerId, signSession, verifyInitData } from "@/lib/backend/telegram-auth";
 import { assertNotReplayed, assertUserAllowed, createSession, loadSecuritySettings, loginGuard, recordLoginFailure } from "@/lib/backend/security.server";
+import { ensureAuthorization } from "@/lib/backend/authorization.server";
 import { clientIp, sha256Hex } from "@/lib/backend/security";
 
 const body = z.object({ initData: z.string().min(10).max(4096) });
@@ -54,6 +55,8 @@ export const Route = createFileRoute("/api/auth/telegram")({
             { upsert: true, returnDocument: "after", includeResultMetadata: true },
           ).then((r) => { if (r.lastErrorObject?.["upserted"]) created = true; return r.value; });
           if (doc?.["account_status"] === "banned") throw new HttpError(403, "This account is banned");
+          // Every non-Owner profile has exactly one record; missing records always start Pending.
+          if (!isOwner) await ensureAuthorization(db, user.id, now);
           await db.collection("wallets").updateOne({ telegramId: user.id }, { $setOnInsert: { telegramId: user.id, balance: 0, held: 0, createdAt: now } }, { upsert: true });
           if (created) await logActivity(db, { telegramId: user.id, action: "register", meta: {} });
           if (created) await safeAutoNotify(db, { event: "welcome", userId: user.id, key: String(user.id) });

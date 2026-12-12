@@ -6,6 +6,7 @@ import { z } from "zod";
 import { HttpError, getSession } from "./http.server";
 import { defaultSettings, isMaintenanceActive, mergeSections, pickSection, publicChatFromLink, sectionNames, settingsSchema, settingsSections, type AppSettings, type FeatureKey, type SettingsSection } from "../app-settings-store";
 import { withDb } from "./mongo.server";
+import { requireAuthorizedUser } from "./authorization.server";
 
 type Actor = { tgId: number; isOwner: boolean };
 type Meta = { updated_by: number | null; created_at: string | null; updated_at: string | null };
@@ -83,7 +84,12 @@ export async function enforceAccess(db: Db, actor: Actor, feature?: FeatureKey |
 export async function withGatedDb<T>(request: Request, feature: FeatureKey | FeatureKey[] | undefined, fn: (db: Db) => Promise<T>): Promise<T> {
   const session = await getSession(request);
   if (!session) throw new HttpError(401, "Sign in required");
-  return withDb(async db => { await enforceAccess(db, { tgId: session.tgId, isOwner: session.isOwner }, feature); return fn(db); });
+  return withDb(async db => {
+    await enforceAccess(db, { tgId: session.tgId, isOwner: session.isOwner }, feature);
+    const protectedFeatures: FeatureKey[] = ["accounts", "groups", "forwarding", "scheduler"];
+    if (!session.isOwner && feature && (Array.isArray(feature) ? feature : [feature]).some(f => protectedFeatures.includes(f))) await requireAuthorizedUser(db, session);
+    return fn(db);
+  });
 }
 
 /** Registration rules applied at Telegram sign-in. */

@@ -7,13 +7,14 @@ export const accountJobInput = z.union([z.object({ password: z.string().min(1).m
 export const accountBulk = z.object({ ids: z.array(z.string().regex(/^[a-f\d]{24}$/i)).min(1).max(100), patch: accountUpdate.optional(), action: z.enum(['refresh', 'revoke', 'remove']).optional() }).strict().refine(v => Boolean(v.patch) !== Boolean(v.action), 'Provide either patch or action');
 export const accountQuery = z.object({ q: z.string().trim().max(100).default(''), user_id: z.coerce.number().int().positive().optional(), page: z.coerce.number().int().min(1).default(1), limit: z.coerce.number().int().min(1).max(100).default(100) });
 export function accountScope(actor: { tgId: number; isOwner: boolean }, manage = false) {
-  return actor.isOwner ? {} : manage ? { user_id: actor.tgId } : { $or: [{ user_id: actor.tgId }, { assigned_user_id: actor.tgId, authorized_user_ids: actor.tgId }] };
+  return actor.isOwner ? {} : manage ? { user_id: actor.tgId } : { $or: [{ user_id: actor.tgId, assigned_user_id: { $in: [null, actor.tgId] } }, { assigned_user_id: actor.tgId, authorized_user_ids: actor.tgId }] };
 }
 // Exact reason an account cannot start forwarding, or '' when it can. Task creation skips the
 // freshness check because the worker opens the live Telegram session (getMe) before every task.
 export function accountBlockReason(a: Record<string, unknown>, user: number, { requireFresh = true, now = Date.now() } = {}) {
   const assigned = a['assigned_user_id'] === user && Array.isArray(a['authorized_user_ids']) && a['authorized_user_ids'].includes(user);
-  if (a['user_id'] !== user && !assigned) return 'This Telegram account is not authorized for you';
+  const own = a['user_id'] === user && (a['assigned_user_id'] == null || a['assigned_user_id'] === user);
+  if (!own && !assigned) return 'This Telegram account is not authorized for you';
   if (a['connection_status'] !== 'connected' || a['account_status'] !== 'active') return 'This Telegram account is disconnected; log in again in Accounts';
   if (a['owner_enabled'] === false) return 'The Owner disabled this Telegram account';
   if (a['enabled'] !== true) return 'This Telegram account is disabled; enable it in Accounts';

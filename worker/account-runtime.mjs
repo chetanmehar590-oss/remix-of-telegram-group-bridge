@@ -5,6 +5,7 @@ import { StringSession } from 'teleproto/sessions';
 import { ObjectId } from 'mongodb';
 import { encryptSession, decryptSession } from './session-crypto.mjs';
 import { DISCOVERY_SCHEMA, maskPhone } from './dialog-discovery-core.mjs';
+import { requireWorkerAuthorization } from './authorization.mjs';
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 export const binding = a => `account:${a.user_id}:${a.telegram_user_id}`;
 export const authFailure = e => /AUTH_KEY_UNREGISTERED|AUTH_KEY_INVALID|AUTH_KEY_DUPLICATED|SESSION_REVOKED|SESSION_EXPIRED|USER_DEACTIVATED/.test(e?.errorMessage ?? e?.message ?? '');
@@ -29,6 +30,7 @@ const KNOWN = [
   [/^AUTH_TOKEN_(EXPIRED|INVALID)$/, 'QR code expired; tap Add via QR again'],
   [/^AUTH_USER_CANCEL$|^Authorization expired$/, 'Login timed out; start again'],
   [/^Account owner unavailable$|^Account authorization is no longer valid$/, 'Your Mini App account is not active; open the Mini App again and retry'],
+  [/^Owner authorization is (pending|rejected|revoked); protected Telegram features are blocked$/, null],
   [/^RECAPTCHA_CHECK_/, 'Telegram asked for a reCAPTCHA check for this login, which only the official Telegram apps can show; use Add via QR'],
   [/^Telegram requires a payment to send the login code/, 'Telegram wants a paid SMS for this number, which only the official Telegram apps support; log in with Add via QR'],
   [/^Telegram requires a login email for this account/, 'Telegram requires a login email to be set up for this number first; set it in the official Telegram app or use Add via QR'],
@@ -58,7 +60,7 @@ export const loginError = (e, step) => {
 };
 export function authorizedAccount(a, userId, now = Date.now()) {
   return a && !a.removed_at && a.enabled === true && a.owner_enabled !== false && a.forwarding_enabled === true && a.owner_forwarding_enabled !== false && a.account_status === 'active' && a.connection_status === 'connected' &&
-    (a.user_id === userId || (a.assigned_user_id === userId && a.authorized_user_ids?.includes(userId))) && new Date(a.last_checked_at).getTime() > now - 900000;
+    ((a.user_id === userId && (a.assigned_user_id == null || a.assigned_user_id === userId)) || (a.assigned_user_id === userId && a.authorized_user_ids?.includes(userId))) && new Date(a.last_checked_at).getTime() > now - 900000;
 }
 function settings() {
   const apiId = Number(process.env.TELEGRAM_API_ID), apiHash = process.env.TELEGRAM_API_HASH, key = process.env.ACCOUNT_SESSION_KEY;
@@ -118,6 +120,7 @@ async function runJob(db, job, workerId, controller = new AbortController(), dep
     const actor = await db.collection('users').findOne({ telegram_id: job.actor_id, account_status: 'active' });
     const isOwner = String(job.actor_id) === process.env.OWNER_TELEGRAM_ID;
     if (!actor || (!isOwner && job.actor_id !== account.user_id && !(job.action === 'refresh' && account.assigned_user_id === job.actor_id && account.authorized_user_ids?.includes(job.actor_id)))) throw new Error('Account authorization is no longer valid');
+    await requireWorkerAuthorization(db, job.actor_id);
     if (job.action === 'connect') {
       if (account.connection_status === 'connected') throw new Error('Account already connected');
       const { apiId, apiHash, key } = settings();
@@ -129,7 +132,9 @@ async function runJob(db, job, workerId, controller = new AbortController(), dep
       // Waits for a value the user submits through the web API (encrypted per job and purpose).
       const awaitChallenge = async (status, purpose) => {
         await jobs.updateOne({ _id: job._id }, { $set: { status }, $unset: { qr_url: '', encrypted_challenge: '' } });
+        let authorizationChecks = 0;
         while (!controller.signal.aborted) {
+          if (++authorizationChecks % 8 === 0) await requireWorkerAuthorization(db, job.actor_id);
           const challenge = await jobs.findOneAndUpdate({ _id: job._id, status, encrypted_challenge: { $exists: true } }, { $unset: { encrypted_challenge: '' } }, { returnDocument: 'before' });
           if (challenge) { await jobs.updateOne({ _id: job._id }, { $unset: { error: '' } }); return decryptSession(challenge.encrypted_challenge, key, `${purpose}:${job._id}`); }
           await sleep(250);
@@ -171,8 +176,8 @@ async function runJob(db, job, workerId, controller = new AbortController(), dep
       const reusable = existing && existing.user_id === job.user_id && existing.removed_at && !existing.encrypted_session_reference;
       if (existing && !reusable) throw new Error('Telegram identity already connected to another account record');
       const encrypted = await encryptSession(client.session.save(), key, `account:${job.user_id}:${telegramId}`);
-      const activeOwner = await db.collection('users').findOne({ telegram_id: job.user_id, account_status: 'active' });
-      if (!activeOwner || controller.signal.aborted) throw new Error('Authorization expired');
+      await requireWorkerAuthorization(db, job.user_id);
+      if (controller.signal.aborted) throw new Error('Authorization expired');
       // No credential is written until Telegram supplies a verified profile.
       const session = db.client.startSession();
       try { await session.withTransaction(async () => {

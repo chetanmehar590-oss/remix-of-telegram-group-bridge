@@ -1,6 +1,7 @@
 import { ObjectId, type Db, type Document, type Filter } from 'mongodb';
 import { z } from 'zod';
-import { HttpError, requireActiveUser } from './http.server';
+import { HttpError } from './http.server';
+import { requireAuthorizedUser } from './authorization.server';
 import { oid } from './crud.server';
 import { forwardingTaskDecision, loadSettings } from './app-config.server';
 import { accountBlockReason } from './accounts';
@@ -9,7 +10,7 @@ type Actor = { tgId: number; isOwner: boolean };
 async function transaction<T>(db: Db, fn: (session: import('mongodb').ClientSession) => Promise<T>) { const session = db.client.startSession(); try { const result = await session.withTransaction(() => fn(session)); if (result === undefined) throw new HttpError(500, 'Operation was not committed'); return result; } finally { await session.endSession(); } }
 export async function getForwardingSettings(db: Db) { const doc = await db.collection('forwarding_settings').findOne({ key: 'global' }); return forwardingSettingsSchema.parse(doc?.['values'] ?? safeForwardingDefaults); }
 async function resources(db: Db, userId: number, task: Pick<ForwardCreate, 'accountId'|'sourceId'|'targetIds'|'delay'|'media'|'automatic'|'messageLimit'>, starting = false) {
- const user = await requireActiveUser(db, { tgId: userId }); const settings = await getForwardingSettings(db);
+ const user = await requireAuthorizedUser(db, { tgId: userId }); const settings = await getForwardingSettings(db);
  const expired = user['subscription_expires_at'] && new Date(user['subscription_expires_at']).getTime() <= Date.now();
  const plan = await db.collection('plans').findOne({ code: expired ? 'free' : user['subscription_id'], active: true });
  if (!plan) throw new HttpError(409, 'An active plan is required');
@@ -28,13 +29,12 @@ async function resources(db: Db, userId: number, task: Pick<ForwardCreate, 'acco
  const noSource = !task.sourceId;
  const legacySource = noSource ? null : await db.collection('groups').findOne({ _id: oid(task.sourceId), ...base, 'permissions.source': true, 'bot_permissions.can_read': true });
  const legacyTargets = await db.collection('groups').find({ _id: { $in: task.targetIds.map(oid) }, ...base, group_type: { $ne: 'channel' }, 'permissions.forwarding': true, 'permissions.target': true, 'bot_permissions.can_send': true }).toArray();
- const dialogBase = { account_id: task.accountId, user_id: userId, access_status: 'accessible' };
- // Discovered dialogs belong to accounts the user connected; targets also need the account's verified send right.
- const ownAccount = account['user_id'] === userId;
- const discovered = ownAccount ? [
+ const dialogBase = { account_id: task.accountId, access_status: 'accessible' };
+ // accountBlockReason above proves ownership or the saved Owner assignment; dialogs retain the original session owner's user_id.
+ const discovered = [
   ...(noSource ? [] : await db.collection('telegram_account_dialogs').find({ ...dialogBase, _id: oid(task.sourceId) }).toArray()),
   ...await db.collection('telegram_account_dialogs').find({ ...dialogBase, type: { $in: ['group', 'supergroup'] }, send_permission: 'allowed', _id: { $in: task.targetIds.map(oid) } }).toArray(),
- ] : [];
+ ];
  // Existing Owner group restrictions always win over a visible dialog.
  const allowedDialogs: Document[] = [];
  for (const dialog of discovered) {
@@ -52,7 +52,7 @@ async function resources(db: Db, userId: number, task: Pick<ForwardCreate, 'acco
  return { user, plan, settings, source, targets, account };
 }
 export async function createForwardTask(db: Db, actor: Actor, input: unknown) {
- await requireActiveUser(db, actor); const data = forwardCreate.parse(input);
+ await requireAuthorizedUser(db, actor); const data = forwardCreate.parse(input);
  if (!actor.isOwner && data.user_id !== undefined && data.user_id !== actor.tgId) throw new HttpError(403, 'You cannot create tasks for another user');
  const userId = data.user_id ?? actor.tgId;
  const existing = await db.collection('forwarding_tasks').findOne({ ownerTelegramId: userId, idempotencyKey: data.idempotencyKey });
@@ -74,7 +74,7 @@ export async function createForwardTask(db: Db, actor: Actor, input: unknown) {
  });
 }
 export async function taskCounts(db: Db, id: string) { const result = await db.collection('forwarding_queue').aggregate([{ $match: { taskId: id } }, { $group: { _id: '$status', count: { $sum: 1 } } }]).toArray(); return Object.fromEntries(result.map(r => [String(r['_id']), Number(r['count'])])) as Record<string, number>; }
-async function taskRecord(db: Db, actor: Actor, id: string) { await requireActiveUser(db, actor); const t = await db.collection('forwarding_tasks').findOne({ _id: oid(id), ...forwardScope(actor), deletedAt: { $exists: false } }); if (!t) throw new HttpError(404, 'Task not found'); return t; }
+async function taskRecord(db: Db, actor: Actor, id: string) { await requireAuthorizedUser(db, actor); const t = await db.collection('forwarding_tasks').findOne({ _id: oid(id), ...forwardScope(actor), deletedAt: { $exists: false } }); if (!t) throw new HttpError(404, 'Task not found'); return t; }
 export async function getForwardTask(db: Db, actor: Actor, id: string) {
  const t = await taskRecord(db, actor, id);
  const [counts, logs, jobs] = await Promise.all([taskCounts(db,id), db.collection('forwarding_logs').find({ taskId: id }).sort({ createdAt: -1 }).limit(200).toArray(), db.collection('forwarding_queue').find({ taskId: id }).sort({ sequence: 1 }).limit(200).toArray()]);
@@ -82,7 +82,7 @@ export async function getForwardTask(db: Db, actor: Actor, id: string) {
 }
 function publicLog(l: Document) { return { id: String(l['_id']), taskId: String(l['taskId']), ownerTelegramId: l['ownerTelegramId'], event: String(l['message'] ?? l['action']), level: String(l['level'] ?? 'info'), time: l['createdAt'], targetChatId: l['targetChatId'] ?? null, accountId: l['accountId'] ?? null }; }
 export async function listForwardTasks(db: Db, actor: Actor, query: unknown) {
- await requireActiveUser(db, actor);
+ await requireAuthorizedUser(db, actor);
  const q = z.object({ page: z.coerce.number().int().min(1).default(1), limit: z.coerce.number().int().min(1).max(100).default(100), q: z.string().trim().max(100).default(''), status: z.enum(['all','draft','scheduled','queued','running','paused','stopped','cancelled','completed','failed']).default('all'), user_id: z.coerce.number().int().positive().optional() }).parse(query);
  const filter: Filter<Document> = { ...forwardScope(actor), deletedAt: { $exists: false } };
  if (q.user_id) { if (!actor.isOwner && q.user_id !== actor.tgId) throw new HttpError(403,'Owner only'); filter['ownerTelegramId']=q.user_id; }
@@ -118,7 +118,7 @@ export async function controlForwardTask(db: Db, actor: Actor, id: string, input
  });
 }
 export async function deleteForwardTask(db:Db,actor:Actor,id:string){const t=await taskRecord(db,actor,id);if(['running','queued','scheduled'].includes(String(t['status'])))throw new HttpError(409,'Stop or cancel the task before deleting');if(await db.collection('forwarding_queue').countDocuments({taskId:id,status:{$in:['claimed','sending']}}))throw new HttpError(409,'Wait for the in-flight operation before deleting');return transaction(db,async session=>{await db.collection('forwarding_tasks').updateOne({_id:t._id,status:t['status']},{$set:{deletedAt:new Date(),status:'cancelled'}},{session});await db.collection('forwarding_logs').insertOne({taskId:id,ownerTelegramId:t['ownerTelegramId'],action:'deleted',message:'Task archived; history retained',actorId:actor.tgId,createdAt:new Date()},{session});return{deleted:true};});}
-export async function saveForwardSettings(db:Db,actor:Actor,input:unknown,global=false){await requireActiveUser(db,actor);if(global&&!actor.isOwner)throw new HttpError(403,'Owner only');const values=global?forwardingSettingsSchema.parse(input):forwardingPrefs.parse(input);return transaction(db,async session=>{await db.collection('forwarding_settings').updateOne({key:global?'global':`user:${actor.tgId}`},{$set:{values,updatedAt:new Date()}},{upsert:true,session});if(global){const g=forwardingSettingsSchema.parse(values);await db.collection('forwarding_tasks').updateMany({status:{$in:['running','queued','scheduled']},...(!g.enabled?{}:{$or:[...(!g.media?[{includeMedia:true}]:[]),...(!g.autoForward?[{automatic:true}]:[]),{delaySec:{$lt:g.delay}},{delaySec:{$gt:g.maxDelay}}]})},{$set:{status:'paused',lastError:'Owner forwarding settings changed',updatedAt:new Date()}},{session});}await db.collection('activity_logs').insertOne({telegramId:actor.tgId,action:'forwarding:settings',meta:{global},createdAt:new Date()},{session});return{saved:true,values};});}
+export async function saveForwardSettings(db:Db,actor:Actor,input:unknown,global=false){await requireAuthorizedUser(db,actor);if(global&&!actor.isOwner)throw new HttpError(403,'Owner only');const values=global?forwardingSettingsSchema.parse(input):forwardingPrefs.parse(input);return transaction(db,async session=>{await db.collection('forwarding_settings').updateOne({key:global?'global':`user:${actor.tgId}`},{$set:{values,updatedAt:new Date()}},{upsert:true,session});if(global){const g=forwardingSettingsSchema.parse(values);await db.collection('forwarding_tasks').updateMany({status:{$in:['running','queued','scheduled']},...(!g.enabled?{}:{$or:[...(!g.media?[{includeMedia:true}]:[]),...(!g.autoForward?[{automatic:true}]:[]),{delaySec:{$lt:g.delay}},{delaySec:{$gt:g.maxDelay}}]})},{$set:{status:'paused',lastError:'Owner forwarding settings changed',updatedAt:new Date()}},{session});}await db.collection('activity_logs').insertOne({telegramId:actor.tgId,action:'forwarding:settings',meta:{global},createdAt:new Date()},{session});return{saved:true,values};});}
 export async function workerHealth(db:Db){const rows=await db.collection('worker_health').find({kind:'forwarding'}).toArray();return rows.map(w=>({id:String(w['_id']),status:w['status'],lastSeenAt:w['lastSeenAt'],alive:w['status']==='running'&&new Date(w['lastSeenAt']).getTime()>Date.now()-30000,telegramVerifiedAt:w['telegramVerifiedAt']??null}));}
 
 export async function forwardingReport(db:Db,actor:Actor){

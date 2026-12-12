@@ -4,6 +4,7 @@
 import { ObjectId } from 'mongodb';
 import { nextOccurrence, retryDelayMs, isTemporary, PermanentError } from './scheduler-core.mjs';
 import { broadcastAudienceFilter } from './broadcast-core.mjs';
+import { requireWorkerAuthorization } from './authorization.mjs';
 
 export const SCHEDULER_LEASE_MS = 60000;
 const dup = e => e && e.code === 11000;
@@ -36,8 +37,9 @@ export function schedulerEngine(db, { workerId, clock = () => Date.now(), stoppi
     const src = await db.collection('forwarding_tasks').findOne({ _id: new ObjectId(t.source_id), deletedAt: { $exists: false } });
     if (!src) throw new PermanentError('The source forwarding task no longer exists');
     if (t.user_id && src.ownerTelegramId !== t.user_id) throw new PermanentError('The source task belongs to another user');
-    const user = await db.collection('users').findOne({ telegram_id: src.ownerTelegramId });
-    if (!user || user.account_status !== 'active') throw new PermanentError('The task owner is not active');
+    let user;
+    try { user = await requireWorkerAuthorization(db, src.ownerTelegramId); }
+    catch (error) { throw new PermanentError(error?.message ?? 'The task owner is not authorized'); }
     const existing = await db.collection('forwarding_tasks').findOne({ ownerTelegramId: src.ownerTelegramId, idempotencyKey: key });
     if (existing) return String(existing._id);
     const plan = await db.collection('plans').findOne({ code: user.subscription_id ?? 'free' });

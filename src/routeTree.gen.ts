@@ -167,6 +167,8 @@ import { Route as ApiAdminSupportFaqsIndexRouteImport } from './routes/api/admin
 import { Route as ApiAdminSupportFaqsIdRouteImport } from './routes/api/admin/support/faqs/$id'
 import { Route as ApiAdminSupportTicketsIndexRouteImport } from './routes/api/admin/support/tickets/index'
 import { Route as ApiAdminSupportTicketsIdRouteImport } from './routes/api/admin/support/tickets/$id'
+import { Route as ApiAdminUsersIdAccountsRouteImport } from './routes/api/admin/users/$id.accounts'
+import { Route as ApiAdminUsersIdAuthorizationRouteImport } from './routes/api/admin/users/$id.authorization'
 import { Route as ApiMeNotificationsMediaIdRouteImport } from './routes/api/me/notifications/media.$id'
 import { Route as ApiMeSchedulerTasksIndexRouteImport } from './routes/api/me/scheduler/tasks/index'
 import { Route as ApiMeSchedulerTasksIdRouteImport } from './routes/api/me/scheduler/tasks/$id'
@@ -1019,6 +1021,17 @@ const ApiAdminSupportTicketsIdRoute =
     path: '/api/admin/support/tickets/$id',
     getParentRoute: () => rootRouteImport,
   } as any)
+const ApiAdminUsersIdAccountsRoute = ApiAdminUsersIdAccountsRouteImport.update({
+  id: '/accounts',
+  path: '/accounts',
+  getParentRoute: () => ApiAdminUsersIdRoute,
+} as any)
+const ApiAdminUsersIdAuthorizationRoute =
+  ApiAdminUsersIdAuthorizationRouteImport.update({
+    id: '/authorization',
+    path: '/authorization',
+    getParentRoute: () => ApiAdminUsersIdRoute,
+  } as any)
 const ApiMeNotificationsMediaIdRoute =
   ApiMeNotificationsMediaIdRouteImport.update({
     id: '/api/me/notifications/media/$id',
@@ -1234,7 +1247,7 @@ export interface FileRoutesByFullPath {
   '/api/admin/support/reports': typeof ApiAdminSupportReportsRoute
   '/api/admin/support/settings': typeof ApiAdminSupportSettingsRoute
   '/api/admin/telegram/webhook': typeof ApiAdminTelegramWebhookRoute
-  '/api/admin/users/$id': typeof ApiAdminUsersIdRoute
+  '/api/admin/users/$id': typeof ApiAdminUsersIdRouteWithChildren
   '/api/admin/wallet/adjust': typeof ApiAdminWalletAdjustRoute
   '/api/admin/withdrawals/$id': typeof ApiAdminWithdrawalsIdRoute
   '/api/appearance/assets/$id': typeof ApiAppearanceAssetsIdRoute
@@ -1290,6 +1303,8 @@ export interface FileRoutesByFullPath {
   '/api/admin/support/categories/$key': typeof ApiAdminSupportCategoriesKeyRoute
   '/api/admin/support/faqs/$id': typeof ApiAdminSupportFaqsIdRouteWithChildren
   '/api/admin/support/tickets/$id': typeof ApiAdminSupportTicketsIdRouteWithChildren
+  '/api/admin/users/$id/accounts': typeof ApiAdminUsersIdAccountsRoute
+  '/api/admin/users/$id/authorization': typeof ApiAdminUsersIdAuthorizationRoute
   '/api/me/notifications/media/$id': typeof ApiMeNotificationsMediaIdRoute
   '/api/me/scheduler/tasks/$id': typeof ApiMeSchedulerTasksIdRouteWithChildren
   '/api/me/support/files/$id': typeof ApiMeSupportFilesIdRoute
@@ -1414,7 +1429,7 @@ export interface FileRoutesByTo {
   '/api/admin/support/reports': typeof ApiAdminSupportReportsRoute
   '/api/admin/support/settings': typeof ApiAdminSupportSettingsRoute
   '/api/admin/telegram/webhook': typeof ApiAdminTelegramWebhookRoute
-  '/api/admin/users/$id': typeof ApiAdminUsersIdRoute
+  '/api/admin/users/$id': typeof ApiAdminUsersIdRouteWithChildren
   '/api/admin/wallet/adjust': typeof ApiAdminWalletAdjustRoute
   '/api/admin/withdrawals/$id': typeof ApiAdminWithdrawalsIdRoute
   '/api/appearance/assets/$id': typeof ApiAppearanceAssetsIdRoute
@@ -1470,6 +1485,8 @@ export interface FileRoutesByTo {
   '/api/admin/support/categories/$key': typeof ApiAdminSupportCategoriesKeyRoute
   '/api/admin/support/faqs/$id': typeof ApiAdminSupportFaqsIdRouteWithChildren
   '/api/admin/support/tickets/$id': typeof ApiAdminSupportTicketsIdRouteWithChildren
+  '/api/admin/users/$id/accounts': typeof ApiAdminUsersIdAccountsRoute
+  '/api/admin/users/$id/authorization': typeof ApiAdminUsersIdAuthorizationRoute
   '/api/me/notifications/media/$id': typeof ApiMeNotificationsMediaIdRoute
   '/api/me/scheduler/tasks/$id': typeof ApiMeSchedulerTasksIdRouteWithChildren
   '/api/me/support/files/$id': typeof ApiMeSupportFilesIdRoute
@@ -1595,7 +1612,7 @@ export interface FileRoutesById {
   '/api/admin/support/reports': typeof ApiAdminSupportReportsRoute
   '/api/admin/support/settings': typeof ApiAdminSupportSettingsRoute
   '/api/admin/telegram/webhook': typeof ApiAdminTelegramWebhookRoute
-  '/api/admin/users/$id': typeof ApiAdminUsersIdRoute
+  '/api/admin/users/$id': typeof ApiAdminUsersIdRouteWithChildren
   '/api/admin/wallet/adjust': typeof ApiAdminWalletAdjustRoute
   '/api/admin/withdrawals/$id': typeof ApiAdminWithdrawalsIdRoute
   '/api/appearance/assets/$id': typeof ApiAppearanceAssetsIdRoute
@@ -1651,6 +1668,8 @@ export interface FileRoutesById {
   '/api/admin/support/categories/$key': typeof ApiAdminSupportCategoriesKeyRoute
   '/api/admin/support/faqs/$id': typeof ApiAdminSupportFaqsIdRouteWithChildren
   '/api/admin/support/tickets/$id': typeof ApiAdminSupportTicketsIdRouteWithChildren
+  '/api/admin/users/$id/accounts': typeof ApiAdminUsersIdAccountsRoute
+  '/api/admin/users/$id/authorization': typeof ApiAdminUsersIdAuthorizationRoute
   '/api/me/notifications/media/$id': typeof ApiMeNotificationsMediaIdRoute
   '/api/me/scheduler/tasks/$id': typeof ApiMeSchedulerTasksIdRouteWithChildren
   '/api/me/support/files/$id': typeof ApiMeSupportFilesIdRoute
@@ -1833,6 +1852,8 @@ export interface FileRouteTypes {
     | '/api/admin/support/categories/$key'
     | '/api/admin/support/faqs/$id'
     | '/api/admin/support/tickets/$id'
+    | '/api/admin/users/$id/accounts'
+    | '/api/admin/users/$id/authorization'
     | '/api/me/notifications/media/$id'
     | '/api/me/scheduler/tasks/$id'
     | '/api/me/support/files/$id'
@@ -2013,6 +2034,8 @@ export interface FileRouteTypes {
     | '/api/admin/support/categories/$key'
     | '/api/admin/support/faqs/$id'
     | '/api/admin/support/tickets/$id'
+    | '/api/admin/users/$id/accounts'
+    | '/api/admin/users/$id/authorization'
     | '/api/me/notifications/media/$id'
     | '/api/me/scheduler/tasks/$id'
     | '/api/me/support/files/$id'
@@ -2193,6 +2216,8 @@ export interface FileRouteTypes {
     | '/api/admin/support/categories/$key'
     | '/api/admin/support/faqs/$id'
     | '/api/admin/support/tickets/$id'
+    | '/api/admin/users/$id/accounts'
+    | '/api/admin/users/$id/authorization'
     | '/api/me/notifications/media/$id'
     | '/api/me/scheduler/tasks/$id'
     | '/api/me/support/files/$id'
@@ -2317,7 +2342,7 @@ export interface RootRouteChildren {
   ApiAdminSupportReportsRoute: typeof ApiAdminSupportReportsRoute
   ApiAdminSupportSettingsRoute: typeof ApiAdminSupportSettingsRoute
   ApiAdminTelegramWebhookRoute: typeof ApiAdminTelegramWebhookRoute
-  ApiAdminUsersIdRoute: typeof ApiAdminUsersIdRoute
+  ApiAdminUsersIdRoute: typeof ApiAdminUsersIdRouteWithChildren
   ApiAdminWalletAdjustRoute: typeof ApiAdminWalletAdjustRoute
   ApiAdminWithdrawalsIdRoute: typeof ApiAdminWithdrawalsIdRoute
   ApiAppearanceAssetsIdRoute: typeof ApiAppearanceAssetsIdRoute
@@ -3487,6 +3512,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiAdminSupportTicketsIdRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/admin/users/$id/accounts': {
+      id: '/api/admin/users/$id/accounts'
+      path: '/accounts'
+      fullPath: '/api/admin/users/$id/accounts'
+      preLoaderRoute: typeof ApiAdminUsersIdAccountsRouteImport
+      parentRoute: typeof ApiAdminUsersIdRoute
+    }
+    '/api/admin/users/$id/authorization': {
+      id: '/api/admin/users/$id/authorization'
+      path: '/authorization'
+      fullPath: '/api/admin/users/$id/authorization'
+      preLoaderRoute: typeof ApiAdminUsersIdAuthorizationRouteImport
+      parentRoute: typeof ApiAdminUsersIdRoute
+    }
     '/api/me/notifications/media/$id': {
       id: '/api/me/notifications/media/$id'
       path: '/api/me/notifications/media/$id'
@@ -3748,6 +3787,20 @@ const ApiAdminNotificationsIdRouteWithChildren =
     ApiAdminNotificationsIdRouteChildren,
   )
 
+interface ApiAdminUsersIdRouteChildren {
+  ApiAdminUsersIdAccountsRoute: typeof ApiAdminUsersIdAccountsRoute
+  ApiAdminUsersIdAuthorizationRoute: typeof ApiAdminUsersIdAuthorizationRoute
+}
+
+const ApiAdminUsersIdRouteChildren: ApiAdminUsersIdRouteChildren = {
+  ApiAdminUsersIdAccountsRoute: ApiAdminUsersIdAccountsRoute,
+  ApiAdminUsersIdAuthorizationRoute: ApiAdminUsersIdAuthorizationRoute,
+}
+
+const ApiAdminUsersIdRouteWithChildren = ApiAdminUsersIdRoute._addFileChildren(
+  ApiAdminUsersIdRouteChildren,
+)
+
 interface ApiAdminSchedulerTasksIdRouteChildren {
   ApiAdminSchedulerTasksIdControlRoute: typeof ApiAdminSchedulerTasksIdControlRoute
   ApiAdminSchedulerTasksIdDuplicateRoute: typeof ApiAdminSchedulerTasksIdDuplicateRoute
@@ -3929,7 +3982,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiAdminSupportReportsRoute: ApiAdminSupportReportsRoute,
   ApiAdminSupportSettingsRoute: ApiAdminSupportSettingsRoute,
   ApiAdminTelegramWebhookRoute: ApiAdminTelegramWebhookRoute,
-  ApiAdminUsersIdRoute: ApiAdminUsersIdRoute,
+  ApiAdminUsersIdRoute: ApiAdminUsersIdRouteWithChildren,
   ApiAdminWalletAdjustRoute: ApiAdminWalletAdjustRoute,
   ApiAdminWithdrawalsIdRoute: ApiAdminWithdrawalsIdRoute,
   ApiAppearanceAssetsIdRoute: ApiAppearanceAssetsIdRoute,

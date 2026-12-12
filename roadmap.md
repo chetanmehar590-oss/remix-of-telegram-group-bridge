@@ -43,3 +43,11 @@ Steps 1–17 remain intact. No Step 19 work.
 - [x] Make Owner account-limit saves atomic for the exact account ID, read the committed value back from MongoDB, and surface save/read-back failures.
 - [x] Refresh Owner and Forwarding account data from the verified result; add two-account isolation and eligibility regression tests.
 - [ ] Verify the second account's deployed MongoDB record and live Forwarding eligibility: blocked until deployed database/Owner access is available.
+
+## Owner authorization and multi-user assignments
+- [x] Add unique per-user Pending/Approved/Rejected/Revoked MongoDB records; new non-Owner users default to Pending and no roles are stored.
+- [x] Add Owner-only approve/reject/revoke and multi-account assignment APIs with activity logs and committed-read verification.
+- [x] Enforce authorization and assigned-account isolation in account, discovery, forwarding and Worker paths; revocation pauses pending work without touching sessions.
+- [x] Add the Authorization section to existing User Management with assigned accounts and history, preserving the current UI.
+- [x] Run authorization, isolation, regression, Worker and browser checks; document automated separately from unavailable live MongoDB/Telegram verification (638 app + 117 Worker; report OWNER-AUTHORIZATION-REPORT.md).
+- [ ] Verify Jennifer and deployed authorization/assignment records in real MongoDB and live Telegram workflows: blocked by unavailable Atlas/Koyeb/Telegram access from this environment.

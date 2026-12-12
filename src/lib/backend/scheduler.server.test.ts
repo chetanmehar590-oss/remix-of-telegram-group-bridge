@@ -37,6 +37,7 @@ beforeEach(() => {
   fwdId = new ObjectId(); otherFwd = new ObjectId(); bcId = new ObjectId();
   rows = {
     users: [{ telegram_id: U, account_status: "active", subscription_id: "pro", registration_date: new Date("2026-12-09") }, { telegram_id: U2, account_status: "active", subscription_id: "free", registration_date: new Date("2026-01-01"), botContactAllowed: true, bot_contact_verified_at: new Date(), last_active: new Date() }],
+    user_authorizations: [{ user_id: U, status: "approved" }, { user_id: U2, status: "approved" }],
     plans: [{ code: "pro", limits: { scheduledTasks: 2, forwardingTasks: 5 } }, { code: "free", limits: { scheduledTasks: 0, forwardingTasks: 1 } }],
     forwarding_tasks: [{ _id: fwdId, name: "Promo", ownerTelegramId: U, messageType: "Forward", sourceId: "s", targetIds: ["t"], sourceChatId: "-100", targetChatIds: ["-200"], accountIds: ["a"], status: "draft" }, { _id: otherFwd, name: "Other", ownerTelegramId: U2, messageType: "Custom message", status: "draft" }],
     broadcasts: [{ _id: bcId, schema_version: 1, owner_id: OWNER, title: "Offer", target_audience: "All Eligible Users", selected_user_ids: [], message_type: "Text", message_content: "Hi", status: "Draft" }],

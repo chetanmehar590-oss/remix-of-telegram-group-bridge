@@ -3,6 +3,7 @@ import type { Db, Document, Filter } from "mongodb";
 import { HttpError } from "./http.server";
 import { logActivity } from "./mongo.server";
 import { effectiveLimits, effectiveStatus, INACTIVE_AFTER_DAYS, periodStarts, type ForwardingLimits, type UserAction } from "./users";
+import { accountOptions, assignedAccounts, authorizationFor, authorizationHistory, authorizationMap, ensureAuthorization } from "./authorization.server";
 
 const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
@@ -17,7 +18,13 @@ function planLimits(p: Document | undefined): ForwardingLimits | null {
 
 export function toRow(u: Document, plans: Map<string, Document>, now = new Date()) {
   const plan = plans.get(String(u["subscription_id"] ?? "free"));
+  const authorization = u["authorization"] as Document | undefined;
   return {
+    role: u["is_owner"] === true ? "owner" : "user",
+    authorization_status: u["is_owner"] === true ? "approved" : authorization?.["status"] ?? "pending",
+    authorization_reason: authorization?.["reason"] ?? "",
+    authorization_updated_at: authorization?.["updated_at"] ?? null,
+    assigned_accounts: Number(u["assigned_accounts"] ?? 0),
     telegram_id: Number(u["telegram_id"]), username: u["username"] ?? null, first_name: u["first_name"] ?? null, last_name: u["last_name"] ?? null,
     profile_photo: u["profile_photo"] ?? null, account_status: u["account_status"] ?? "active", status: effectiveStatus(u as never, now),
     subscription_id: u["subscription_id"] ?? "free", subscription_name: plan?.["name"] ?? null, subscription_expires_at: u["subscription_expires_at"] ?? null,
@@ -49,9 +56,18 @@ export async function listUsers(db: Db, q: { page: number; limit: number; q?: st
     col.countDocuments({ account_status: "active", last_active: { $gte: cutoff } }),
     col.countDocuments({ registration_date: { $gte: today } }), col.countDocuments({ registration_date: { $gte: month } }),
   ]);
-  const wallets = new Map((await db.collection("wallets").find({ telegramId: { $in: items.map((u) => u["telegram_id"]) } }).toArray()).map((w) => [w["telegramId"], w["balance"]]));
-  const accounts = new Map((await db.collection('telegram_accounts').aggregate([{ $match: { user_id: { $in: items.map(u => u['telegram_id']) }, connection_status: 'connected', removed_at: { $exists: false } } }, { $group: { _id: '$user_id', count: { $sum: 1 } } }]).toArray()).map(a => [a['_id'], a['count']]));
-  return { items: items.map((u) => toRow({ ...u, connected_accounts: accounts.get(u['telegram_id']) ?? 0, wallet_balance: wallets.get(u["telegram_id"]) ?? u["wallet_balance"] ?? 0 }, plans, now)), total, page: q.page, limit: q.limit, pages: Math.ceil(total / q.limit),
+  const ids = items.map((u) => Number(u["telegram_id"]));
+  const [walletRows, accountRows, assignedRows, authorizations] = await Promise.all([
+    db.collection("wallets").find({ telegramId: { $in: ids } }).toArray(),
+    db.collection('telegram_accounts').aggregate([{ $match: { user_id: { $in: ids }, connection_status: 'connected', removed_at: { $exists: false } } }, { $group: { _id: '$user_id', count: { $sum: 1 } } }]).toArray(),
+    db.collection('telegram_accounts').aggregate([{ $match: { assigned_user_id: { $in: ids }, removed_at: { $exists: false } } }, { $group: { _id: '$assigned_user_id', count: { $sum: 1 } } }]).toArray(),
+    authorizationMap(db, ids),
+  ]);
+  const wallets = new Map(walletRows.map((w) => [w["telegramId"], w["balance"]]));
+  const accounts = new Map(accountRows.map(a => [a['_id'], a['count']]));
+  const assigned = new Map(assignedRows.map(a => [a['_id'], a['count']]));
+  const ownerId = Number(process.env["OWNER_TELEGRAM_ID"] ?? 0);
+  return { items: items.map((u) => { const id = Number(u["telegram_id"]); return toRow({ ...u, is_owner: id === ownerId, authorization: authorizations.get(id), connected_accounts: accounts.get(id) ?? 0, assigned_accounts: assigned.get(id) ?? 0, wallet_balance: wallets.get(id) ?? u["wallet_balance"] ?? 0 }, plans, now); }), total, page: q.page, limit: q.limit, pages: Math.ceil(total / q.limit),
     stats: { total: all, active, inactive: all - active - banned, banned, newToday, newMonth } };
 }
 
@@ -59,15 +75,17 @@ export async function getUserDetail(db: Db, telegramId: number) {
   const u = await db.collection("users").findOne({ telegram_id: telegramId });
   if (!u) throw new HttpError(404, "User not found");
   const find = (c: string, f: Filter<Document>) => db.collection(c).find(f).sort({ createdAt: -1, _id: -1 }).limit(50).toArray();
-  const [plans, wallet, payments, withdrawals, transactions, forwarding, referrals, activity, accounts, groups] = await Promise.all([
+  const ownerId = Number(process.env["OWNER_TELEGRAM_ID"] ?? 0);
+  const [plans, wallet, payments, withdrawals, transactions, forwarding, referrals, activity, accounts, groups, authorization, history, assigned, options] = await Promise.all([
     planLimitsMap(db), db.collection("wallets").findOne({ telegramId }),
     find("payments", { telegramId }), find("withdrawals", { telegramId }), find("transactions", { telegramId }),
     find("forwarding_tasks", { ownerTelegramId: telegramId }), find("referrals", { $or: [{ referrerTelegramId: telegramId }, { referredTelegramId: telegramId }] }),
     find("activity_logs", { $or: [{ telegramId }, { "meta.target": telegramId }] }),
     db.collection("telegram_accounts").countDocuments({ user_id: telegramId, connection_status: 'connected', removed_at: { $exists: false } }), db.collection("groups").countDocuments({ user_id: telegramId }),
+    authorizationFor(db, telegramId), authorizationHistory(db, telegramId), assignedAccounts(db, telegramId), accountOptions(db, telegramId, ownerId),
   ]);
-  const row = toRow({ ...u, wallet_balance: wallet?.["balance"] ?? u["wallet_balance"] ?? 0, connected_accounts: accounts, joined_groups: groups }, plans);
-  return { user: row, wallet: { balance: Number(wallet?.["balance"] ?? 0), held: Number(wallet?.["held"] ?? 0) }, payments, withdrawals, transactions, forwarding, referrals, activity };
+  const row = toRow({ ...u, is_owner: telegramId === ownerId, authorization, assigned_accounts: assigned.length, wallet_balance: wallet?.["balance"] ?? u["wallet_balance"] ?? 0, connected_accounts: accounts, joined_groups: groups }, plans);
+  return { user: row, authorization, authorization_history: history, assigned_accounts: assigned, account_options: options, wallet: { balance: Number(wallet?.["balance"] ?? 0), held: Number(wallet?.["held"] ?? 0) }, payments, withdrawals, transactions, forwarding, referrals, activity };
 }
 
 export async function createUsers(db: Db, owner: number, users: { telegram_id: number; username?: string | undefined; first_name?: string | undefined; last_name?: string | undefined }[]) {
@@ -78,6 +96,7 @@ export async function createUsers(db: Db, owner: number, users: { telegram_id: n
   try { inserted = (await db.collection("users").insertMany(docs, { ordered: false })).insertedCount; }
   catch (e) { const r = (e as { insertedCount?: number; result?: { insertedCount?: number } }); inserted = r.insertedCount ?? r.result?.insertedCount ?? 0; if (!inserted && (e as { code?: number }).code !== 11000) throw e; }
   await db.collection("wallets").bulkWrite(users.map((u) => ({ updateOne: { filter: { telegramId: u.telegram_id }, update: { $setOnInsert: { telegramId: u.telegram_id, balance: 0, held: 0, createdAt: now } }, upsert: true } })));
+  await Promise.all(users.map((u) => ensureAuthorization(db, u.telegram_id, now)));
   await logActivity(db, { telegramId: owner, action: "owner_user_create", meta: { count: inserted, requested: users.length } });
   return { inserted, skipped: users.length - inserted };
 }
@@ -113,6 +132,9 @@ export async function deleteUser(db: Db, owner: number, telegramId: number) {
   const r = await db.collection("users").deleteOne({ telegram_id: telegramId });
   if (!r.deletedCount) throw new HttpError(404, "User not found");
   await db.collection("wallets").deleteOne({ telegramId, balance: 0, held: 0 });
+  // A later registration of the same Telegram ID must start Pending, never inherit old access.
+  await db.collection("user_authorizations").deleteOne({ user_id: telegramId });
+  await db.collection("telegram_accounts").updateMany({ assigned_user_id: telegramId }, { $set: { assigned_user_id: null, updated_at: new Date() } });
   await logActivity(db, { telegramId: owner, action: "owner_user_delete", meta: { target: telegramId } });
   return { deleted: true };
 }

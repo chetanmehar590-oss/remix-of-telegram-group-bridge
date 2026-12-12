@@ -5,6 +5,7 @@ import { acknowledgementIds } from './forwarding-core.mjs';
 import { permittedAccountDialog } from './group-access.mjs';
 import { ObjectId } from 'mongodb';
 import { authorizedAccount, leaseAccount, releaseAccount, openAccount, failAccount, authFailure } from './account-runtime.mjs';
+import { requireWorkerAuthorization } from './authorization.mjs';
 export function messageRandomId(taskId, chatId, messageId) {
   return bigInt(createHash('sha256').update(`${taskId}:${chatId}:${messageId}`).digest().readBigInt64BE().toString());
 }
@@ -22,7 +23,7 @@ export async function taskAccount(db, task, workerId) {
 }
 export async function peer(client, db, task, chatId, source) {
   const accountId = task.accountIds?.[0];
-  const dialog = accountId ? await db.collection('telegram_account_dialogs').findOne({ account_id: accountId, user_id: task.ownerTelegramId, telegram_chat_id: chatId }) : null;
+  const dialog = accountId ? await db.collection('telegram_account_dialogs').findOne({ account_id: accountId, telegram_chat_id: chatId }) : null;
   if (dialog && !await permittedAccountDialog(db, task.ownerTelegramId, chatId, accountId, source)) throw new Error('Discovered group access changed');
   const group = dialog ?? await db.collection('groups').findOne({ user_id: task.ownerTelegramId, telegram_chat_id: chatId });
   if (!group) throw new Error('Group access unavailable');
@@ -52,8 +53,7 @@ export async function sendAccountMessage(db, context, task, chatId, messageId, o
   const account = await col.findOne({ _id: new ObjectId(context.id), lease_owner: context.lease, lease_until: { $gt: new Date() } });
   // Freshness comes from the live getMe below, so a run of failed sends cannot age the session out mid-task.
   if (!authorizedAccount(account && { ...account, last_checked_at: new Date() }, task.ownerTelegramId)) throw new Error('Account is disabled, disconnected or no longer authorized for this task');
-  const user = await db.collection('users').findOne({ telegram_id: task.ownerTelegramId, account_status: 'active' });
-  if (!user) throw new Error('User account is not active');
+  const user = await requireWorkerAuthorization(db, task.ownerTelegramId);
   const me = await context.client.getMe(); context.client._yfpIdentity = me;
   if (Number(me.id) !== account.telegram_user_id) throw new Error('AUTH_KEY_INVALID');
   await col.updateOne({ _id: account._id, lease_owner: context.lease }, { $set: { last_checked_at: new Date() } });
@@ -82,7 +82,7 @@ export async function sendAccountMessage(db, context, task, chatId, messageId, o
   const freshAccount = await col.findOne({ _id: account._id, lease_owner: context.lease, enabled: true, forwarding_enabled: true, connection_status: 'connected' });
   if (!freshTask || !authorizedAccount(freshAccount, task.ownerTelegramId)) throw new Error('Task or account access changed');
   for (const [id, source] of [...(task.sourceChatId ? [[task.sourceChatId, true]] : []), [chatId, false]]) {
-    const dialog = await db.collection('telegram_account_dialogs').findOne({ account_id: context.id, user_id: task.ownerTelegramId, telegram_chat_id: id });
+    const dialog = await db.collection('telegram_account_dialogs').findOne({ account_id: context.id, telegram_chat_id: id });
     if (dialog && !await permittedAccountDialog(db, task.ownerTelegramId, id, context.id, source)) throw new Error('Discovered group access changed before submission');
   }
   await options.beforeSubmit?.();

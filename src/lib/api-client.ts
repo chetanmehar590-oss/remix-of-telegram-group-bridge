@@ -59,6 +59,7 @@ export type MeResponse = {
     forwarding_limits: { daily: number; groups: number; speed: number }; wallet_balance: number };
   access: { ok: true } | { ok: false; reason: "banned" | "inactive" | "missing" };
   wallet: { balance: number; held: number }; isOwner: boolean;
+  authorization: { user_id: number; status: "pending" | "approved" | "rejected" | "revoked"; role: "owner" | "user"; reason: string };
 };
 
 /** Signed-in user's own record; refreshes every 15s so Owner changes reach the Mini App. Disabled outside Telegram. */

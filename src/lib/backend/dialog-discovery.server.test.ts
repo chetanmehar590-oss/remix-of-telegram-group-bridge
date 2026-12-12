@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest';
 import { Query } from 'mingo';
 import { ObjectId, type Db } from 'mongodb';
 import { listDiscovery, requestDiscovery, saveDestinations } from './dialog-discovery.server';
@@ -14,16 +14,18 @@ function database(account: Record<string, unknown> | null = { _id: id, user_id: 
     const matches = (row: Record<string, unknown>) => new Query(filter).test(name === 'telegram_accounts' && typeof row['_id'] === 'string' ? { ...row, _id: new ObjectId(row['_id']) } : row);
     const chain = { sort: () => chain, skip: () => chain, limit: () => chain, toArray: async () => name === 'telegram_accounts' ? account && matches(account) ? [account] : [] : name === 'telegram_dialog_syncs' ? sync && matches(sync) ? [sync] : [] : dialogs.filter(matches) };
     return { find: (...args: unknown[]) => { track('find', args); filter = args[0] as Record<string, unknown>; return chain; }, countDocuments: async () => 0, aggregate: (...args: unknown[]) => { track('aggregate', args); return { toArray: async () => [] }; },
-      findOne: async (...args: unknown[]) => { track('findOne', args); filter = args[0] as Record<string, unknown>; return name === 'users' ? { account_status: 'active' } : name === 'telegram_accounts' ? account && matches(account) ? account : null : sync; },
+      findOne: async (...args: unknown[]) => { track('findOne', args); filter = args[0] as Record<string, unknown>; return name === 'user_authorizations' ? { user_id: 321, status: 'approved' } : name === 'users' ? { account_status: 'active' } : name === 'telegram_accounts' ? account && matches(account) ? account : null : sync; },
       updateOne: async (...args: unknown[]) => { track('updateOne', args); return { matchedCount: 1 }; } };
   } } as unknown as Db;
   return { db, calls };
 }
+beforeEach(() => vi.stubEnv('OWNER_TELEGRAM_ID', '1000000001'));
+afterEach(() => vi.unstubAllEnvs());
 describe('account discovery security and queue contracts (not live MongoDB/Telegram)', () => {
   it('only reads accounts belonging to the signed-in user and filters catalogue by those IDs', async () => {
     const { db, calls } = database(); await listDiscovery(db, actor, {});
-    expect(calls.find(c => c.name === 'telegram_accounts' && c.op === 'find')?.args[0]).toMatchObject({ user_id: 321 });
-    expect(calls.find(c => c.name === 'telegram_account_dialogs' && c.op === 'find')?.args[0]).toEqual({ account_id: { $in: [id] }, user_id: 321, access_status: 'accessible' });
+    expect(calls.find(c => c.name === 'telegram_accounts' && c.op === 'find')?.args[0]).toMatchObject({ $or: [{ user_id: 321, assigned_user_id: { $in: [null, 321] } }, { assigned_user_id: 321, authorized_user_ids: 321 }] });
+    expect(calls.find(c => c.name === 'telegram_account_dialogs' && c.op === 'find')?.args[0]).toEqual({ account_id: { $in: [id] }, access_status: 'accessible' });
   });
   it('rejects another account selection before reading its catalogue', async () => {
     const { db, calls } = database(); await expect(listDiscovery(db, actor, { account_id: 'b'.repeat(24) })).rejects.toMatchObject({ status: 404 });
@@ -31,7 +33,7 @@ describe('account discovery security and queue contracts (not live MongoDB/Teleg
   });
   it('manual sync writes a durable marker, not a fake scan or client-supplied session', async () => {
     const { db, calls } = database(); expect(await requestDiscovery(db, actor, { account_id: id })).toMatchObject({ status: 'queued' });
-    expect(calls.find(c => c.op === 'updateOne')?.args[0]).toMatchObject({ user_id: 321, connection_status: 'connected', enabled: true });
+    expect(calls.find(c => c.op === 'updateOne')?.args[0]).toMatchObject({ $or: [{ user_id: 321, assigned_user_id: { $in: [null, 321] } }, { assigned_user_id: 321, authorized_user_ids: 321 }], connection_status: 'connected', enabled: true });
     expect(calls.find(c => c.op === 'updateOne')?.args[1]).toMatchObject({ $set: { discovery_registered: true, discovery_requested_at: expect.any(Date) } });
   });
   it('manual sync does not reset a retry or bypass a Telegram flood wait', async () => {
@@ -43,7 +45,7 @@ describe('account discovery security and queue contracts (not live MongoDB/Teleg
   });
   it('unknown/unowned accounts cannot be synced', async () => {
     const { db, calls } = database(null); await expect(requestDiscovery(db, actor, { account_id: id })).rejects.toMatchObject({ status: 404 });
-    expect(calls.find(c => c.name === 'telegram_accounts')?.args[0]).toMatchObject({ user_id: 321 });
+    expect(calls.find(c => c.name === 'telegram_accounts')?.args[0]).toMatchObject({ $or: [{ user_id: 321, assigned_user_id: { $in: [null, 321] } }, { assigned_user_id: 321, authorized_user_ids: 321 }] });
   });
   it('Owner reads all nonremoved accounts, still filtering catalogue by their real IDs', async () => {
     const { db, calls } = database(); await listDiscovery(db, { ...actor, isOwner: true }, {}, true);
@@ -52,7 +54,7 @@ describe('account discovery security and queue contracts (not live MongoDB/Teleg
   it('Owner Mini App is scoped to the opener\'s own accounts, not all managed accounts', async () => {
     const { db, calls } = database(); await listDiscovery(db, { ...actor, isOwner: true }, {});
     const filter = calls.find(c => c.name === 'telegram_accounts' && c.op === 'find')?.args[0];
-    expect(filter).toMatchObject({ user_id: 321 }); expect(filter).not.toHaveProperty('telegram_user_id');
+    expect(filter).toMatchObject({ $or: [{ user_id: 321, assigned_user_id: { $in: [null, 321] } }, { assigned_user_id: 321, authorized_user_ids: 321 }] }); expect(filter).not.toHaveProperty('telegram_user_id');
   });
   it('every Telegram account the user connected is listed, including a second Telegram identity', async () => {
     const { db } = database({ _id: id, user_id: 321, telegram_user_id: 654, connection_status: 'expired', account_status: 'inactive', enabled: false });
@@ -63,6 +65,19 @@ describe('account discovery security and queue contracts (not live MongoDB/Teleg
     expect((await listDiscovery(db, actor, {})).accounts).toEqual([]);
     await expect(requestDiscovery(db, actor, { account_id: id })).rejects.toMatchObject({ status: 404 });
   });
+  it('shows an Owner-assigned account and its original-owner dialogs only to the assignee', async () => {
+    const assigned = { _id: id, user_id: 999, assigned_user_id: 321, authorized_user_ids: [321], telegram_user_id: 888, encrypted_session_reference: 'test-only-reference', label: 'Assigned', connection_status: 'connected', account_status: 'active', enabled: true };
+    const dialog = { _id: 'b'.repeat(24), account_id: id, user_id: 999, telegram_chat_id: '-1001', title: 'Assigned group', access_status: 'accessible', type: 'supergroup', send_permission: 'allowed' };
+    const { db } = database(assigned, null, [dialog]);
+    const result = await listDiscovery(db, actor, {});
+    expect(result.accounts.map(a => a.account_id)).toEqual([id]);
+    expect(result.items.map(d => d.title)).toEqual(['Assigned group']);
+    await expect(requestDiscovery(db, actor, { account_id: id })).resolves.toMatchObject({ status: 'queued' });
+  });
+  it('removes the original normal user from discovery after exclusive reassignment', async () => {
+    const { db } = database({ _id: id, user_id: 321, assigned_user_id: 999, authorized_user_ids: [999], telegram_user_id: 321 });
+    expect((await listDiscovery(db, actor, {})).accounts).toEqual([]);
+  });
   it('missing MTProto session cannot start discovery', async () => {
     const { db } = database({ _id: id, user_id: 321, telegram_user_id: 321, connection_status: 'connected', account_status: 'active', enabled: true });
     await expect(requestDiscovery(db, actor, { account_id: id })).rejects.toMatchObject({ status: 409 });
@@ -72,7 +87,7 @@ describe('account discovery security and queue contracts (not live MongoDB/Teleg
     const targets = ['b'.repeat(24), 'c'.repeat(24)];
     const { db, calls } = database(undefined, null, targets.map(t => ({ _id: new ObjectId(t), account_id: id, user_id: 321, access_status: 'accessible', type: 'supergroup', send_permission: 'allowed' })));
     expect(await saveDestinations(db, actor, { account_id: id, destination_ids: targets })).toEqual({ account_id: id, destination_ids: targets });
-    expect(calls.find(c => c.op === 'updateOne')?.args[0]).toMatchObject({ user_id: 321 });
+    expect(calls.find(c => c.op === 'updateOne')?.args[0]).toMatchObject({ $or: [{ user_id: 321, assigned_user_id: { $in: [null, 321] } }, { assigned_user_id: 321, authorized_user_ids: 321 }] });
     expect(calls.find(c => c.op === 'updateOne')?.args[1]).toMatchObject({ $set: { forwarding_destination_ids: targets } });
     const readback = database({ _id: id, user_id: 321, telegram_user_id: 321, forwarding_destination_ids: targets });
     expect((await listDiscovery(readback.db, actor, {})).accounts[0]?.destination_ids).toEqual(targets);

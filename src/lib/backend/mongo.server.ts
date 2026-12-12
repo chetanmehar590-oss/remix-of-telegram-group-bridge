@@ -24,6 +24,7 @@ export async function withDb<T>(fn: (db: Db) => Promise<T>): Promise<T> {
 
 export const indexSpecs: Record<string, { key: Record<string, 1 | -1 | "text">; unique?: boolean; sparse?: boolean; partialFilterExpression?: Record<string, unknown> }[]> = {
   users: [{ key: { telegram_id: 1 }, unique: true }, { key: { username: 1 } }, { key: { account_status: 1, last_active: -1 } }, { key: { registration_date: -1 } }, { key: { subscription_id: 1 } }, { key: { referral_code: 1 }, unique: true, sparse: true }],
+  user_authorizations: [{ key: { user_id: 1 }, unique: true }, { key: { status: 1, updated_at: -1 } }],
   plans: [{ key: { code: 1 }, unique: true }, { key: { active: 1, sortOrder: 1 } }],
   subscriptions: [{ key: { telegramId: 1, status: 1 } }, { key: { status: 1, endsAt: 1 } }, { key: { idempotencyKey: 1 }, unique: true, sparse: true }],
   payment_gateways: [{ key: { key: 1 }, unique: true }, { key: { sortOrder: 1 } }],

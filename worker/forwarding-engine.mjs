@@ -5,6 +5,7 @@ import { permittedChat, permittedAccountDialog } from './group-access.mjs';
 import { taskAccount, sourceMessages, sendAccountMessage } from './account-forwarding.mjs';
 import { failAccount } from './account-runtime.mjs';
 import { recoveryState, providerFailure, nextSendTime } from './forwarding-core.mjs';
+import { requireWorkerAuthorization } from './authorization.mjs';
 const defaultSettings = { enabled: false, speed: 0.2, delay: 5, maxDelay: 86400, messageLimit: 100, groupLimit: 50, media: true, autoForward: false, autoRetry: true, maxRetries: 3, stopOnError: true };
 const permission = message => Object.assign(new Error(message), { permissionError: true });
 export function forwardingEngine(db, { workerId, tg, minimumInterval = 3000, stopping = () => false, clock = () => Date.now(), adapters = {} }) {
@@ -12,7 +13,7 @@ export function forwardingEngine(db, { workerId, tg, minimumInterval = 3000, sto
  const openAccount=adapters.taskAccount??taskAccount,send=adapters.sendAccountMessage??sendAccountMessage,readSource=adapters.sourceMessages??sourceMessages,checkChat=adapters.permittedChat??permittedChat;
  const now=()=>new Date(clock());
  const chatAccess=async(task,context,chatId,source=false)=>{
-  const dialog=await db.collection('telegram_account_dialogs').findOne({account_id:context.id,user_id:task.ownerTelegramId,telegram_chat_id:chatId});
+  const dialog=await db.collection('telegram_account_dialogs').findOne({account_id:context.id,telegram_chat_id:chatId});
   return dialog ? permittedAccountDialog(db,task.ownerTelegramId,chatId,context.id,source) : checkChat(db,tg,task.ownerTelegramId,chatId,source);
  };
  const settings=async()=>({...defaultSettings,...(await db.collection('forwarding_settings').findOne({key:'global'}))?.values});
@@ -29,7 +30,7 @@ export function forwardingEngine(db, { workerId, tg, minimumInterval = 3000, sto
   if(task.delaySec<g.delay||task.delaySec>g.maxDelay||task.messageLimit>g.messageLimit||task.targetChatIds.length>g.groupLimit)throw permission('Owner forwarding limits changed');
   if(task.includeMedia&&!g.media||task.automatic&&!g.autoForward)throw permission('Media or automatic forwarding is disabled');
   if(task.accountIds?.length!==1)throw permission('Select one authorized Telegram account');
-  const user=await db.collection('users').findOne({telegram_id:task.ownerTelegramId,account_status:'active'});if(!user)throw permission('Task owner is not active');
+  const user=await requireWorkerAuthorization(db,task.ownerTelegramId);
   const expired=user.subscription_expires_at&&new Date(user.subscription_expires_at).getTime()<=clock();
   const plan=await db.collection('plans').findOne({code:expired?'free':user.subscription_id,active:true});
   if(!plan||task.targetChatIds.length>Number(plan.limits?.groups??0)||task.targetChatIds.length>Number(user.forwarding_limits?.groups??Infinity)||task.automatic&&!plan.features?.includes('Scheduler / Auto Forward'))throw permission('User plan or forwarding permission changed');
@@ -79,7 +80,7 @@ export function forwardingEngine(db, { workerId, tg, minimumInterval = 3000, sto
     if(!await active(task))throw Object.assign(permission('Task paused, stopped or worker is shutting down'),{interrupted:true});
     const current=await settings();await validate(task,current);
     const held=await db.collection('telegram_accounts').findOne({_id:context.account._id,lease_owner:context.lease,lease_until:{$gt:now()},enabled:true,forwarding_enabled:true});if(!held)throw permission('Account lease or access changed');
-    if(!await db.collection('users').findOne({telegram_id:held.user_id,account_status:'active'}))throw permission('Account owner is no longer active');
+    await requireWorkerAuthorization(db,task.ownerTelegramId);
     const marked=await queue.updateOne({_id:job._id,status:'claimed',leaseOwner:leaseToken,leaseUntil:{$gt:now()}},{$set:{status:'sending',submittedAt:now(),updatedAt:now()}});if(!marked.matchedCount)throw Object.assign(permission('Queue lease lost'),{interrupted:true});submitted=true;
     await db.collection('telegram_accounts').updateOne({_id:context.account._id,lease_owner:context.lease},{$set:{last_attempt_at:now()}});
    }});

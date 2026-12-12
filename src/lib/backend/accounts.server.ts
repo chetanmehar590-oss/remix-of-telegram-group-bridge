@@ -2,6 +2,7 @@ import { ObjectId, type Db, type Document, type Filter } from 'mongodb';
 import { z } from 'zod';
 import { accountCreate, accountUpdate, accountAction, accountJobInput, accountBulk, accountQuery, accountScope, publicAccount, accountBlockReason } from './accounts';
 import { HttpError, requireActiveUser } from './http.server';
+import { requireAuthorizedUser } from './authorization.server';
 import { logActivity } from './mongo.server';
 import { loadSettings } from './app-config.server';
 import { oid } from './crud.server';
@@ -10,7 +11,7 @@ type Actor = { tgId: number; isOwner: boolean };
 const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const scope = (a: Actor, manage = false): Filter<Document> => accountScope(a, manage);
 async function owned(db: Db, actor: Actor, id: string, manage = false) {
-  await requireActiveUser(db, actor);
+  await requireAuthorizedUser(db, actor);
   const doc = await db.collection('telegram_accounts').findOne({ _id: oid(id), ...scope(actor, manage), removed_at: { $exists: false } });
   if (!doc) throw new HttpError(404, 'Account not found');
   return doc;
@@ -19,7 +20,7 @@ async function audit(db: Db, actor: Actor, id: string, action: string) {
   await logActivity(db, { telegramId: actor.tgId, action: `account:${action}`, meta: { accountId: id } });
 }
 export async function listAccounts(db: Db, actor: Actor, input: unknown) {
-  await requireActiveUser(db, actor);
+  await requireAuthorizedUser(db, actor);
   const q = accountQuery.parse(input);
   const filter: Filter<Document> = { ...scope(actor), user_id: { $exists: true }, removed_at: { $exists: false } };
   if (q.user_id) { if (!actor.isOwner) throw new HttpError(403, 'Owner only'); filter['user_id'] = q.user_id; }
@@ -42,7 +43,7 @@ export async function createAccount(db: Db, actor: Actor, input: unknown) {
   const session = db.client.startSession();
   let result: ReturnType<typeof publicAccount> | undefined;
   try { await session.withTransaction(async () => {
-    const user = await requireActiveUser(db, actor);
+    const user = await requireAuthorizedUser(db, actor);
     await db.collection('users').updateOne({ _id: user._id }, { $inc: { account_catalogue_version: 1 } }, { session });
     const expired = user['subscription_expires_at'] && new Date(user['subscription_expires_at']).getTime() <= Date.now();
     const plan = await db.collection('plans').findOne({ code: expired ? 'free' : user['subscription_id'], active: true }, { session });
@@ -65,9 +66,9 @@ export async function updateAccount(db: Db, actor: Actor, id: string, input: unk
   if (!actor.isOwner && (patch.daily_limit !== undefined || patch.min_interval_ms !== undefined || patch.assigned_user_id !== undefined)) throw new HttpError(403, 'Owner controls limits and assignment');
   if ((patch.authorize_user_id || patch.withdraw_authorization) && doc['user_id'] !== actor.tgId) throw new HttpError(403, 'Only the verified account owner can grant access');
   const grants: number[] = Array.isArray(doc['authorized_user_ids']) ? doc['authorized_user_ids'] : [];
-  if (patch.authorize_user_id) { await requireActiveUser(db, { tgId: patch.authorize_user_id }); if (doc['connection_status'] !== 'connected') throw new HttpError(409, 'Connect your account before authorizing another user'); }
+  if (patch.authorize_user_id) { await requireAuthorizedUser(db, { tgId: patch.authorize_user_id }); if (doc['connection_status'] !== 'connected') throw new HttpError(409, 'Connect your account before authorizing another user'); }
   if (patch.assigned_user_id && patch.assigned_user_id !== doc['user_id'] && !grants.includes(patch.assigned_user_id)) throw new HttpError(403, 'The verified account owner must authorize this user first');
-  if (patch.assigned_user_id) await requireActiveUser(db, { tgId: patch.assigned_user_id });
+  if (patch.assigned_user_id) await requireAuthorizedUser(db, { tgId: patch.assigned_user_id });
   const { authorize_user_id, withdraw_authorization, ...values } = patch;
   const nextGrants = authorize_user_id ? [...new Set([...grants, authorize_user_id])] : withdraw_authorization ? grants.filter(v => v !== withdraw_authorization) : grants;
   const session = db.client.startSession();
@@ -121,7 +122,7 @@ export async function actOnAccount(db: Db, actor: Actor, id: string, input: unkn
   return { job_id: jobId, status: 'queued' };
 }
 export async function accountJob(db: Db, actor: Actor, jobId: string, input?: unknown) {
-  await requireActiveUser(db, actor);
+  await requireAuthorizedUser(db, actor);
   const job = await db.collection('telegram_account_jobs').findOne({ _id: oid(jobId), actor_id: actor.tgId, expires_at: { $gt: new Date() } });
   if (!job) throw new HttpError(404, 'Authorization request expired or not found');
   if (input !== undefined) {
@@ -149,7 +150,7 @@ export async function bulkAccounts(db: Db, actor: Actor, input: unknown) {
   return { results };
 }
 export async function assignTaskAccount(db: Db, actor: Actor, taskId: string, input: unknown) {
-  await requireActiveUser(db, actor);
+  await requireAuthorizedUser(db, actor);
   const { account_id } = z.object({ account_id: z.string().regex(/^[a-f\d]{24}$/i) }).strict().parse(input);
   const task = await db.collection('forwarding_tasks').findOne({ _id: oid(taskId), ownerTelegramId: actor.tgId, status: { $in: ['draft', 'paused', 'queued'] } });
   if (!task) throw new HttpError(404, 'An editable task owned by you was not found');

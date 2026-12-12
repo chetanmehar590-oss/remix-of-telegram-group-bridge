@@ -1,7 +1,8 @@
 import { loadSettings } from './app-config.server';
 import type { Db, Document, Filter } from "mongodb";
 import { oid } from "./crud.server";
-import { HttpError, requireActiveUser } from "./http.server";
+import { HttpError } from "./http.server";
+import { requireAuthorizedUser } from "./authorization.server";
 import { groupBulk, groupCreate, groupImport, groupLimitInput, groupQuery, groupScope, ownerGroupPatch, userGroupPatch } from "./groups";
 import { TelegramGroupError, verifyTelegramGroup } from "./group-telegram.server";
 import { processExpiries } from "./billing.server";
@@ -11,7 +12,7 @@ function scope(actor: Actor, userId?: number): Filter<Document> {
   try { return groupScope(actor, userId); } catch { throw new HttpError(403, "Cannot access another user's groups"); }
 }
 const serialize = (doc: Document): Document & { _id: string } => ({ ...doc, _id: String(doc["_id"]) });
-async function active(db: Db, actor: Actor) { if (!actor.isOwner) await requireActiveUser(db, actor); }
+async function active(db: Db, actor: Actor) { if (!actor.isOwner) await requireAuthorizedUser(db, actor); }
 async function detail(db: Db, actor: Actor, id: string) {
   await active(db, actor);
   const doc = await db.collection("groups").findOne({ _id: oid(id), user_id: { $exists: true }, ...scope(actor) });

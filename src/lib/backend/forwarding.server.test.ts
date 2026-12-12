@@ -1,11 +1,11 @@
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { Query } from 'mingo';
 import { ObjectId,type Db } from 'mongodb';
 import { createForwardTask, controlForwardTask, deleteForwardTask, getForwardTask, listForwardTasks, saveForwardSettings } from './forwarding.server';
 import { safeForwardingDefaults } from './forwarding';
 const id='a'.repeat(24),target='b'.repeat(24),accountId='c'.repeat(24),actor={tgId:123,isOwner:false},owner={tgId:1000000001,isOwner:true};
 // Isolated driver contracts: never production sample rows or live Telegram tests.
-function database(options:{task?:Record<string,unknown>|null;accountOwner?:number;settings?:Record<string,unknown>;unknown?:number;count?:number;dialogs?:Record<string,unknown>[];identity?:number}={}){
+function database(options:{task?:Record<string,unknown>|null;accountOwner?:number;assignedTo?:number;settings?:Record<string,unknown>;unknown?:number;count?:number;dialogs?:Record<string,unknown>[];identity?:number}={}){
  const calls:{name:string;op:string;args:unknown[]}[]=[];
  const task=options.task===undefined?null:options.task;
  const db={client:{startSession:()=>({withTransaction:async<T,>(fn:()=>Promise<T>)=>fn(),endSession:vi.fn()})},collection:(name:string)=>{
@@ -13,11 +13,13 @@ function database(options:{task?:Record<string,unknown>|null;accountOwner?:numbe
  let lastFilter:Record<string,unknown>={};
  const chain={sort:()=>chain,skip:()=>chain,limit:()=>chain,toArray:async()=>name==='groups'&&!options.dialogs?[{_id:new ObjectId(target),telegram_chat_id:'-100222'}]:name==='telegram_account_dialogs' ? (options.dialogs ?? []).filter(d => new Query(lastFilter).test(d)) : []};
  return{
- findOne:async(...args:unknown[])=>{track('findOne',args);if(name==='users')return{_id:new ObjectId(),telegram_id:123,account_status:'active',subscription_id:'free'};if(name==='plans')return{limits:{groups:10,forwardingTasks:3},features:['Scheduler / Auto Forward']};if(name==='forwarding_settings' && (args[0] as {key?:string}).key !== 'global')return null;if(name==='forwarding_settings')return{values:{...safeForwardingDefaults,enabled:true,...options.settings}};if(name==='telegram_accounts')return{_id:new ObjectId(accountId),user_id:options.accountOwner??123,telegram_user_id:options.identity??123,account_status:'active',connection_status:'connected',enabled:true,forwarding_enabled:true,daily_limit:10,last_checked_at:new Date()};if(name==='groups'&&options.dialogs)return null;if(name==='groups')return{_id:new ObjectId(id),telegram_chat_id:'-100111'};if(name==='forwarding_tasks')return task;return null;},
+ findOne:async(...args:unknown[])=>{track('findOne',args);if(name==='user_authorizations')return{user_id:123,status:'approved'};if(name==='users')return{_id:new ObjectId(),telegram_id:123,account_status:'active',subscription_id:'free'};if(name==='plans')return{limits:{groups:10,forwardingTasks:3},features:['Scheduler / Auto Forward']};if(name==='forwarding_settings' && (args[0] as {key?:string}).key !== 'global')return null;if(name==='forwarding_settings')return{values:{...safeForwardingDefaults,enabled:true,...options.settings}};if(name==='telegram_accounts')return{_id:new ObjectId(accountId),user_id:options.accountOwner??123,assigned_user_id:options.assignedTo??null,authorized_user_ids:options.assignedTo?[options.assignedTo]:[],telegram_user_id:options.identity??123,account_status:'active',connection_status:'connected',enabled:true,forwarding_enabled:true,daily_limit:10,last_checked_at:new Date()};if(name==='groups'&&options.dialogs)return null;if(name==='groups')return{_id:new ObjectId(id),telegram_chat_id:'-100111'};if(name==='forwarding_tasks')return task;return null;},
  find:(...args:unknown[])=>{track('find',args);lastFilter=args[0] as Record<string,unknown>;return chain;},aggregate:()=>({toArray:async()=>[]}),countDocuments:async(...args:unknown[])=>{track('count',args);return name==='forwarding_queue'?options.unknown??0:options.count??0;},
  insertOne:async(...args:unknown[])=>{track('insertOne',args);return{acknowledged:true};},updateOne:async(...args:unknown[])=>{track('updateOne',args);return{matchedCount:1};},updateMany:async(...args:unknown[])=>{track('updateMany',args);return{matchedCount:1};},findOneAndUpdate:async(...args:unknown[])=>{track('findOneAndUpdate',args);return task;},
  };}} as unknown as Db;return{db,calls};
 }
+beforeEach(()=>vi.stubEnv('OWNER_TELEGRAM_ID',String(owner.tgId)));
+afterEach(()=>vi.unstubAllEnvs());
 const draft={name:'Driver contract',sourceId:id,targetIds:[target],accountId,messageType:'Custom message',message:'Unit text',idempotencyKey:'unit-draft-123'};
 const task=(status:string)=>({_id:new ObjectId(id),schemaVersion:2,name:'Driver contract',ownerTelegramId:123,sourceId:id,targetIds:[target],accountIds:[accountId],status,messageLimit:10,delaySec:5,includeMedia:true,automatic:false,runAt:new Date(0),nextAttemptAt:new Date(0)});
 describe('protected forwarding API operations',()=>{
@@ -56,8 +58,9 @@ describe('discovered forwarding destination contracts, not live Telegram',()=>{
  it('rejects groups discovered under another account session',async()=>{
   await expect(createForwardTask(database({dialogs:discoveredRows(123,'e'.repeat(24))}).db,actor,draft)).rejects.toMatchObject({status:403});
  });
- it('rejects groups from another user',async()=>{
-  await expect(createForwardTask(database({dialogs:discoveredRows(456)}).db,actor,draft)).rejects.toMatchObject({status:403});
+ it('accepts original-owner dialog rows for an account assigned to the task user',async()=>{
+  const result=await createForwardTask(database({accountOwner:456,assignedTo:123,dialogs:discoveredRows(456)}).db,actor,draft);
+  expect(result.targetIds).toEqual([target]);
  });
  it('accepts a second Telegram account connected by the same user',async()=>{
   expect((await createForwardTask(database({dialogs:discoveredRows(),identity:456}).db,actor,draft)).targetIds).toEqual([target]);

@@ -41,6 +41,7 @@ function database() {
 function setup(count = 1, fetchPage) {
   const db = database(); let now = Date.now();
   db.store.users = [{ telegram_id: 321, account_status: 'active' }];
+  db.store.user_authorizations = [{ user_id: 321, status: 'approved' }];
   db.store.telegram_accounts = Array.from({ length: count }, (_, i) => ({ _id: new ObjectId(), user_id: 321, telegram_user_id: 800 + i, enabled: true, account_status: 'active', connection_status: 'connected', encrypted_session_reference: `test-session-${i}`, discovery_registered: true, discovery_schema: 2, discovery_requested_at: new Date(now) }));
   const opened = []; const calls = [];
   const engine = dialogDiscoveryEngine(db, { workerId: 'test', clock: () => now, open: async a => { opened.push(a.telegram_user_id); return { accountId: String(a._id), disconnect: async () => {} }; }, fetchPage: async (c, cursor) => { calls.push({ accountId: c.accountId, cursor }); return fetchPage(c, cursor); } });
